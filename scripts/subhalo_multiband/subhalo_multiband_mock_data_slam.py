@@ -21,10 +21,10 @@ subhalo log-evidence increase than either band alone?* The same script runs ever
 experiment; only `--bands` and `--dataset_type` change.
 
 The stage structure follows the multi-galaxy-lens SLaM pipeline of `autolens_assistant_mgl`
-(`scripts/mgl/mgl_slam_pipeline.py`: Hilbert image mesh + Delaunay mesh with zeroed edge points,
-`AdaptSplit` regularization, S/N-adaptive pixelization over-sampling) reduced to a single lens galaxy.
-As in the workspace SLaM scripts, the source adapt image is capped at S/N 3 in both pixelized stages,
-for the image mesh and the regularization alike. The multi-dataset machinery follows
+(`scripts/mgl/mgl_slam_pipeline.py`: Delaunay mesh with zeroed edge points, `AdaptSplit`
+regularization, S/N-adaptive pixelization over-sampling) reduced to a single lens galaxy. As in the
+workspace SLaM scripts, the image mesh is `HilbertSNR`, built with `AdaptImages.from_result`, so the
+mesh and the regularization adapt to the source's absolute S/N. The multi-dataset machinery follows
 `autolens_workspace:scripts/multi_dataset/features/slam/simultaneous.py`.
 
 __Contents__
@@ -37,7 +37,7 @@ __Contents__
 **Pipeline Constants:** Pixelization, over-sampling and subhalo prior settings.
 **Helpers:** Factor-graph fitting, adapt images and band container.
 **SOURCE LP PIPELINE:** Lens MGE light + `Isothermal` + shear, with a per-band MGE source.
-**SOURCE PIX PIPELINE 1:** Swaps each band's parametric source for a Hilbert / Delaunay pixelization.
+**SOURCE PIX PIPELINE 1:** Swaps each band's parametric source for a `HilbertSNR` / Delaunay pixelization.
 **SOURCE PIX PIPELINE 2:** Refits only the pixelizations, on a mesh rebuilt from `source_pix[1]`.
 **LIGHT LP PIPELINE:** Refits the shared lens light against the pixelized sources.
 **MASS TOTAL PIPELINE:** Upgrades the lens mass to a `PowerLaw`; its evidence is the no-subhalo baseline.
@@ -187,15 +187,11 @@ the pixelized stages one `AdaptSplit` regularization (three), and in every stage
 The per-band `n_live` increments scale the budgets accordingly.
 """
 
-HILBERT_WEIGHT_POWER = 3.5
-HILBERT_WEIGHT_FLOOR = 0.01
-
 # Number of mesh points padded around the mask edge, and the matching count of Delaunay pixels
 # zeroed so those edge points carry no source flux.
 EDGE_PIXELS_TOTAL = 30
 
-# Pixels of a band's source adapt image above this S/N are over-sampled at sub-size 4 rather than 2,
-# and (in `source_pix[2]`) the image-mesh adapt data is clipped here.
+# Pixels of a band's source S/N map above this S/N are over-sampled at sub-size 4 rather than 2.
 SIGNAL_TO_NOISE_THRESHOLD = 3.0
 
 SOURCE_ADAPT_KEY = "('galaxies', 'source')"
@@ -328,60 +324,43 @@ def _adapt_from(
     band: Band,
     dataset: al.Imaging,
     adapt_result,
-    mask_radius: float,
 ):
     """
-    Build one band's Hilbert image mesh and `AdaptImages` from its child result, and return that
+    Build one band's `HilbertSNR` image mesh and `AdaptImages` from its child result, and return that
     band's dataset re-sampled with S/N-adaptive pixelization over-sampling (sub-size 4 above
     `SIGNAL_TO_NOISE_THRESHOLD`, 2 elsewhere).
 
     Adapted from `_adapt_from` in `mgl_slam_pipeline.py`, applied band by band: each band's source
     has its own morphology, so each gets its own mesh and adapt image.
 
-    The source adapt image is capped at `SIGNAL_TO_NOISE_THRESHOLD` and the capped copy is written
-    back into the adapt-image dict, so both the Hilbert image mesh and `AdaptSplit` regularization
-    use it, as in every pixelized stage of the workspace SLaM scripts
-    (`autolens_workspace:scripts/imaging/features/pixelization/slam.py`). Without the cap the
-    brightest part of the arc dominates the mesh density and the regularization weights, and faint
-    arcs lose resolution. Only the over-sampling map reads the uncapped image, because it needs to
-    know where the source is actually bright.
+    `al.AdaptImages.from_result` (`PyAutoGalaxy:autogalaxy/analysis/adapt_images/adapt_images.py`)
+    builds, in one call, the band's source S/N map from the child result (the data minus the lens
+    model, over the noise map, with no minimum-percent floor), the image-plane mesh drawn from that map
+    by `al.image_mesh.HilbertSNR` (`PyAutoArray:autoarray/inversion/mesh/image_mesh/hilbert_snr.py`,
+    edge points included), and the soft S/N map that `AdaptSplit` adapts to, as in the workspace SLaM
+    scripts (`autolens_workspace:scripts/group/slam.py`). `HilbertSNR` shares its points out in
+    absolute S/N: 25% evenly over the mask, 70% along a soft S/N curve that is zero below S/N 2 and
+    flattens for bright pixels, 5% near the peak, and at most 8 in any image pixel. The mesh therefore
+    does not depend on the single brightest pixel, needs no S/N cap, and adapts to the same signal as
+    the regularization. The over-sampling map thresholds the same S/N map (`al.galaxy_snr_maps_from`).
 
     The workspace's `simultaneous.py` keeps a uniform pixelization sub-size because, under JAX, the
     adaptive map roughly triples each stage's compile time. That is a one-off cost per search, small
     next to a full sampling run, so the mgl behaviour is kept here.
     """
-    galaxy_image_name_dict = al.galaxy_name_image_dict_via_result_from(result=adapt_result)
-
-    source_image = galaxy_image_name_dict[SOURCE_ADAPT_KEY]
-
-    source_adapt_image = source_image.copy()
-    source_adapt_image[source_adapt_image > SIGNAL_TO_NOISE_THRESHOLD] = SIGNAL_TO_NOISE_THRESHOLD
-    galaxy_image_name_dict[SOURCE_ADAPT_KEY] = source_adapt_image
-
-    image_mesh = al.image_mesh.Hilbert(
+    image_mesh = al.image_mesh.HilbertSNR(
         pixels=al.model_util.hilbert_pixels_from_pixel_scale(band.pixel_scale),
-        weight_power=HILBERT_WEIGHT_POWER,
-        weight_floor=HILBERT_WEIGHT_FLOOR,
+        edge_pixels=EDGE_PIXELS_TOTAL,
     )
 
-    image_plane_mesh_grid = image_mesh.image_plane_mesh_grid_from(
-        mask=band.mask, adapt_data=source_adapt_image
+    adapt_images = al.AdaptImages.from_result(
+        result=adapt_result, image_mesh={"source": image_mesh}, mask=band.mask
     )
 
-    image_plane_mesh_grid = al.image_mesh.append_with_circle_edge_points(
-        image_plane_mesh_grid=image_plane_mesh_grid,
-        centre=band.mask_centre,
-        radius=mask_radius + band.mask.pixel_scale / 2.0,
-        n_points=EDGE_PIXELS_TOTAL,
-    )
-
-    adapt_images = al.AdaptImages(
-        galaxy_name_image_dict=galaxy_image_name_dict,
-        galaxy_name_image_plane_mesh_grid_dict={SOURCE_ADAPT_KEY: image_plane_mesh_grid},
-    )
+    source_snr_map = al.galaxy_snr_maps_from(result=adapt_result)[SOURCE_ADAPT_KEY]
 
     over_sample_size_pixelization = al.Array2D(
-        values=np.where(source_image > SIGNAL_TO_NOISE_THRESHOLD, 4, 2), mask=band.mask
+        values=np.where(source_snr_map > SIGNAL_TO_NOISE_THRESHOLD, 4, 2), mask=band.mask
     )
 
     dataset = dataset.apply_over_sampling(
@@ -525,7 +504,7 @@ def source_lp(
 """
 __SOURCE PIX PIPELINE 1__
 
-Equivalent to `source_pix_1` in `mgl_slam_pipeline.py`. Each band's source becomes a Hilbert / Delaunay
+Equivalent to `source_pix_1` in `mgl_slam_pipeline.py`. Each band's source becomes a `HilbertSNR` / Delaunay
 pixelization built from that band's own `source_lp[1]` source image, and each band is re-sampled with
 S/N-adaptive pixelization over-sampling. The shared mass is re-initialized once from the reference
 band's child result (`al.util.chaining.mass_from`, `PyAutoGalaxy:autogalaxy/analysis/chaining_util.py`)
@@ -542,7 +521,6 @@ def source_pix_1(
     bands: Sequence[Band],
     source_lp_result,
     positions: al.Grid2DIrregular,
-    mask_radius: float,
     n_batch: int = 10,
 ):
     reference = source_lp_result[0]
@@ -564,7 +542,7 @@ def source_pix_1(
         child = source_lp_result[i]
 
         dataset, adapt_images = _adapt_from(
-            band=band, dataset=band.dataset, adapt_result=child, mask_radius=mask_radius
+            band=band, dataset=band.dataset, adapt_result=child
         )
 
         model_list.append(
@@ -615,8 +593,7 @@ def source_pix_1(
 __SOURCE PIX PIPELINE 2__
 
 Equivalent to `source_pix_2` in `mgl_slam_pipeline.py`: each band's image mesh is rebuilt from its
-`source_pix[1]` reconstruction (adapt image capped at `SIGNAL_TO_NOISE_THRESHOLD`, as in every
-pixelized stage), and everything except the per-band pixelizations (regularization parameters) is fixed. The bands share no
+`source_pix[1]` reconstruction, and everything except the per-band pixelizations (regularization parameters) is fixed. The bands share no
 free parameter here, so this joint fit is equivalent to independent per-band fits.
 """
 
@@ -626,7 +603,6 @@ def source_pix_2(
     bands: Sequence[Band],
     source_lp_result,
     source_pix_result_1,
-    mask_radius: float,
     n_batch: int = 10,
 ):
     model_list, analysis_list, dataset_list, adapt_images_list = [], [], [], []
@@ -639,7 +615,6 @@ def source_pix_2(
             band=band,
             dataset=band.dataset,
             adapt_result=pix1_child,
-            mask_radius=mask_radius,
         )
 
         model_list.append(
@@ -1176,7 +1151,6 @@ def run(
         bands=bands,
         source_lp_result=source_lp_result,
         positions=positions,
-        mask_radius=mask_radius,
         n_batch=n_batch,
     )
 
@@ -1185,7 +1159,6 @@ def run(
         bands=bands,
         source_lp_result=source_lp_result,
         source_pix_result_1=source_pix_result_1,
-        mask_radius=mask_radius,
         n_batch=n_batch,
     )
 

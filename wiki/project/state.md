@@ -39,10 +39,14 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
   `--max_rotation` 10 deg, `--fixed_alignment`). Meant for any simulated multi-band dataset in the
   `wavebands/` layout, not only the JWST two-band one. Smoke-tested in `PYAUTO_TEST_MODE=2`; no real
   fits run yet.
-- Adapt-image cap fixed (2026-11-25) in both pipelines: the source adapt image is capped at S/N 3 in
-  `source_pix[1]` and `[2]`, and the capped copy goes into `AdaptImages` (so `AdaptSplit` sees it), as
-  in the workspace SLaM scripts. Before, only the `source_pix[2]` mesh was capped. Runs before this used
-  uncapped regularization. A collaborator is testing capped vs uncapped on real lenses.
+- Image mesh switched to `HilbertSNR` (2026-11-27) in both pipelines, via
+  `AdaptImages.from_result(result, image_mesh={"source": HilbertSNR(pixels, edge_pixels=30)}, mask)`,
+  the new library default (PyAutoArray#718, PyAutoGalaxy#763; workspace SLaM scripts switched too).
+  It weights mesh points by absolute S/N rather than relative to the peak, so there is no S/N cap or
+  weight_power/weight_floor, and `AdaptSplit` adapts to the matching soft S/N map. Over-sampling
+  (sub-size 4 above S/N 3) now thresholds `al.galaxy_snr_maps_from`. History: the old `Hilbert`
+  set-up first capped only the `source_pix[2]` mesh, then (2026-11-25) both the mesh and `AdaptSplit`
+  in both pixelized stages. Runs from different set-ups are not directly comparable.
 
 ## In flight
 
