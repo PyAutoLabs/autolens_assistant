@@ -319,8 +319,31 @@ def test_stage_runs_the_manifest_line_and_removes_its_record_on_success(stage_pr
 
     assert process.returncode == 0, process.stderr
     args = (tmp_path / "args.txt").read_text()
-    assert args == "--sample=imaging --dataset=lens_b --use_cpu --number_of_cores=4"
+    assert args == "--sample=imaging --dataset=lens_b --setup=cpu --number_of_cores=auto"
     assert not _record(project, 1).exists()
+
+
+def test_stage_pins_jax_to_the_cpu_and_one_thread_per_process(stage_project):
+    """Numba workers (one per allocated CPU under --number_of_cores=auto) must stay
+    single-threaded; BLAS_THREADS overrides the per-process count."""
+    _, tmp_path, run = stage_project
+    env_out = tmp_path / "env.txt"
+    # A shell stand-in for the interpreter, so a site hook of the local Python cannot
+    # rewrite the variables before they are read.
+    python = tmp_path / "python"
+    python.write_text(
+        '#!/bin/bash\n'
+        'echo -n "$JAX_PLATFORMS $OMP_NUM_THREADS $NUMBA_NUM_THREADS" > "$ENV_OUT"\n'
+    )
+    python.chmod(0o755)
+
+    process = run(1, ENV_OUT=str(env_out), PYTHON=str(python))
+    assert process.returncode == 0, process.stderr
+    assert env_out.read_text() == "cpu 1 1"
+
+    process = run(1, ENV_OUT=str(env_out), PYTHON=str(python), BLAS_THREADS="4")
+    assert process.returncode == 0, process.stderr
+    assert env_out.read_text() == "cpu 4 4"
 
 
 def test_stage_failure_leaves_a_failed_record_the_collector_reads(stage_project):
@@ -455,4 +478,45 @@ def test_stage_reads_a_windows_manifest(stage_project):
 
     assert process.returncode == 0, process.stderr
     args = (tmp_path / "args.txt").read_text()
-    assert args == "--sample=imaging --dataset=lens_b --use_cpu --number_of_cores=4"
+    assert args == "--sample=imaging --dataset=lens_b --setup=cpu --number_of_cores=auto"
+
+
+def _zip(path: Path, member="model.results"):
+    import zipfile
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr(member, "done\n")
+
+
+def test_pull_extracts_every_new_archive_across_all_roots(cluster):
+    """`(( zip_count++ ))` returned 1 at zero and `set -e` stopped the pull after one archive."""
+    project = cluster["project"]
+    # As if rsync had just delivered them (the fake rsync copies nothing).
+    archives = [
+        project / "output" / "lens_a" / "search_a.zip",
+        project / "output" / "lens_b" / "search_b.zip",
+        project / "results" / "lens_c" / "search_c.zip",
+    ]
+    for archive in archives:
+        _zip(archive)
+
+    process = cluster["run"]("pull", extra_env={"PYAUTO_PULL_DIRS": "results"})
+
+    assert process.returncode == 0, process.stdout + process.stderr
+    for archive in archives:
+        assert (archive.with_suffix("") / "model.results").is_file()
+    assert "extracted 3 archive(s)" in process.stdout
+    assert "Done." in process.stdout
+
+
+def test_pull_full_extracts_every_new_archive(cluster):
+    for name in ("search_a", "search_b"):
+        _zip(cluster["remote"] / "output" / "lens" / f"{name}.zip")
+
+    process = cluster["run"]("pull-full")
+
+    assert process.returncode == 0, process.stdout + process.stderr
+    for name in ("search_a", "search_b"):
+        assert (cluster["project"] / "output" / "lens" / name / "model.results").is_file()
+    assert "extracted 2 archive(s)" in process.stdout
