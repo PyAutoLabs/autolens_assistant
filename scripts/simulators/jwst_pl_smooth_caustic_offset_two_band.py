@@ -1,28 +1,28 @@
 """
-Simulator: Two-Band Lens, Smooth Source Just Inside vs Just Outside the Tangential Caustic
-=========================================================================================
+Simulator: Two-Band Lens, Compact Smooth Source Inside vs Outside the Tangential Caustic
+=======================================================================================
 
 A phenomenological two-band (F150W, F444W) strong-lens simulation built to be *interpreted*, not to be
 a realistic galaxy. The two bands differ in exactly one thing: where the source centre sits relative to
 the tangential caustic.
 
-- **F150W, inside:** the source sits just inside the tangential caustic, so most of its light is imaged
-  four times, with a bright merging pair on the fold near the subhalo.
-- **F444W, outside:** the source sits just outside the tangential caustic, so most of its light is
-  imaged only twice and is less magnified.
+- **F150W, inside:** the source sits inside the tangential caustic, so most of its light is imaged
+  four times.
+- **F444W, outside:** the source sits outside the tangential caustic, so most of its light is imaged
+  only twice and is less magnified.
 
-The source is compact, with a half-light radius (0.02") well below the caustic's size (0.09" to 0.18"
-from its centre), so it lies mostly on one side of the caustic: 89% of the F150W source's flux falls
-inside it and 12% of the F444W source's. The profile is the same smooth Sersic (n = 1, exponential) in
-both bands, with the same effective radius, ellipticity and total flux. Everything else is identical too: pixel scale (0.06"), PSF (one
-Gaussian), noise (sky and exposure time) and lens light. Mass is shared because lensing is achromatic. A
+The source is compact, with a half-light radius (0.04") below the caustic's size (0.09" to 0.18" from
+its centre), so it lies mostly on one side of the caustic: 88% of the F150W source's flux falls inside
+it and 8% of the F444W source's. The profile is the same smooth Sersic (n = 1, exponential) in both
+bands, with the same effective radius, ellipticity and total flux. Everything else is identical too:
+pixel scale (0.06"), PSF (one Gaussian), noise (sky and exposure time) and lens light. Mass is shared because lensing is achromatic. A
 difference in subhalo sensitivity between the bands, or a gain from fitting them jointly, can therefore
 only come from the source position.
 
 The mass model, redshifts, subhalo position, lens light, PSF and noise are those of
 `jwst_pl_steep_smooth_two_band.py` (case 1 of this phenomenological series). The source has case 1's
-smooth F444W shape (n = 1, axis ratio 0.68 at 50 degrees) at a 15x smaller size, in both bands, and the
-two centres sit either side of case 1's centre.
+smooth F444W shape (n = 1, axis ratio 0.68 at 50 degrees) at a 7.5x smaller size, in both bands, and
+the two centres sit either side of case 1's centre.
 The subhalo mass is swept over M_200 = 10^8.5 ... 10^11 Msun in 0.5 dex steps, with a matched no-subhalo
 control. All dataset types share one noise realisation per band.
 
@@ -64,17 +64,18 @@ arXiv:astro-ph/0501324; Vegetti & Koopmans 2009, arXiv:0805.0201). The subhalo s
 (y, x) = (-0.10", -1.90"). How much source light, and how much gradient, is mapped onto that spot depends
 on where the source sits relative to the tangential caustic:
 
-- **Inside**, the source centre is imaged four times. Two of the images are a highly magnified merging
-  pair on the fold either side of the subhalo, at about (-0.80", -1.76") and (0.84", -1.65"). The
-  subhalo therefore sits in bright, stretched emission with strong gradients.
-- **Outside**, the source centre is imaged only twice, at about (-1.81", -0.02") and (1.46", 1.56"),
-  neither near the subhalo. The subhalo sees only the source's faint outer light, at lower
-  magnification.
+- **Inside**, the source centre is imaged four times, in a cross around the lens. Two of the images lie
+  on the arc either side of the subhalo, at about (-1.06", -1.67") and (1.29", -1.32"), so the subhalo
+  sits between two bright, stretched images.
+- **Outside**, the source centre is imaged only twice, at about (-1.77", -0.27") and (1.52", 1.56").
+  The subhalo sees only the source's faint outer light, at lower magnification.
 
-Merging images near a fold are where flux-ratio anomalies have long been used to probe substructure
-(Mao & Schneider 1998). Whether that carries over to an extended source fitted with a
-pixelized reconstruction, and whether the two bands together beat either alone, is what fits to these
-datasets measure.
+What sets the subhalo signal is how bright the source is, and how steep its gradient, where the
+subhalo's position maps back to the source plane. A source just inside the caustic and one just outside
+it, at the same distance, have nearly the same light there and give nearly the same signal. Only a
+source small next to its distance from the caustic separates the two cases (see __Source Light__).
+Whether the bands then differ in a fit with a pixelized source, and whether the two together beat either
+alone, is what fits to these datasets measure.
 """
 
 """
@@ -120,8 +121,9 @@ __Grid__
 
 Both bands share one 201 x 201 grid (~12" x 12") whose central pixel is at (0.0, 0.0). The lens core
 uses a 32 x 32 sub-grid and everything beyond 0.3" uses 8 x 8 (0.0075" sub-pixels), as in case 1. That
-resolves the lensed 0.02" source: 8 x 8 and 16 x 16 agree to <= 0.14 sigma per pixel (sum (D/sigma)^2
-<= 0.15 over the image; check in `scripts/scratch/caustic_offset/converge_flux.py`).
+resolves the lensed source: even for a source half this size (0.02"), 8 x 8 and 16 x 16 agree to
+<= 0.14 sigma per pixel (sum (D/sigma)^2 <= 0.15 over the image; check in
+`scripts/scratch/caustic_offset/converge_flux.py`).
 """
 grid = al.Grid2D.uniform(shape_native=shape_native, pixel_scales=pixel_scales)
 
@@ -235,17 +237,16 @@ around the lens centre, 0.086" to 0.181" from its centre, with cusps at polar an
 
 Case 1's source centre, (0.08", 0.06"), lies at 0.100" from the lens centre at 53 degrees, between the
 35-degree cusp and the fold, and the caustic crosses that line at 0.100": the case 1 centre is on the
-caustic. The two centres here lie on the same line, 0.03" either side of it:
+caustic. The two centres here lie on the same line, 0.07" either side of it:
 
 | band  | position | centre (y, x)    | distance from lens centre |
 |-------|----------|------------------|---------------------------|
-| F150W | inside   | (0.056", 0.042") | 0.07"                     |
-| F444W | outside  | (0.104", 0.078") | 0.13"                     |
+| F150W | inside   | (0.024", 0.018") | 0.03"                     |
+| F444W | outside  | (0.136", 0.102") | 0.17"                     |
 
-The offset is 30% of the caustic's radius in that direction, 1.5 times the source's 0.02" effective
-radius and half a 0.06" image pixel. For the no-subhalo tracer and every subhalo mass up to 10^10.5 Msun the
-inside centre has four images and the outside centre two. At 10^11 Msun the subhalo adds a small caustic
-of its own, and the outside centre also gets four images.
+The offset is 70% of the caustic's radius in that direction and 1.75 times the source's 0.04" effective
+radius, so each source lies mostly on its own side (see __Source Light__). For the no-subhalo tracer and
+every subhalo mass, the inside centre has four images and the outside centre two.
 
 The block below recomputes the caustic and checks each centre is on the intended side, so editing the
 mass model or the centres cannot silently swap them.
@@ -262,8 +263,8 @@ tangential_caustic_list = al.LensCalc.from_tracer(tracer=smooth_tracer).tangenti
 )
 
 source_dict = {
-    "F150W": dict(position="inside", centre=(0.056, 0.042)),
-    "F444W": dict(position="outside", centre=(0.104, 0.078)),
+    "F150W": dict(position="inside", centre=(0.024, 0.018)),
+    "F444W": dict(position="outside", centre=(0.136, 0.102)),
 }
 
 caustic_polygon = PolygonPath(np.asarray(tangential_caustic_list[0]))
@@ -278,41 +279,45 @@ for waveband, source in source_dict.items():
 """
 __Source Light__
 
-One Sersic per band with the same profile: n = 1 (exponential), r_e = 0.02", axis ratio 0.68 at 50
+One Sersic per band with the same profile: n = 1 (exponential), r_e = 0.04", axis ratio 0.68 at 50
 degrees, and the same total flux, `source_total_flux` (e-/s). Only the centre differs. A standard
 `al.lp.Sersic` is used: unlike case 1's n = 4 source, an n = 1 profile has no central cusp, so it needs
 no core for the simulation to converge.
 
-*Why 0.02".* With the centres 0.03" from the caustic, only a source this compact lies mostly on one side
-of it. A noise-free scan (`scripts/scratch/caustic_offset/scan_small.py`) gave the fraction of each
-band's source flux inside the caustic, and the ratio of the inside to the outside subhalo signal at
-M_200 = 10^10 Msun:
+*Why 0.04" and 0.07".* The source has to be small next to its distance from the caustic for its position
+to matter. A noise-free scan (`scripts/scratch/caustic_offset/scan_size_offset.py`), with the flux of
+each set-up scaled to a peak arc S/N of 50, gave the fraction of each band's source flux inside the
+caustic and the ratio of the inside to the outside subhalo signal at M_200 = 10^10 Msun:
 
-| r_e   | flux inside caustic (F150W / F444W) | subhalo signal ratio |
-|-------|-------------------------------------|----------------------|
-| 0.30" | 0.13 / 0.11                         | 0.99                 |
-| 0.05" | 0.67 / 0.26                         | 0.91                 |
-| 0.03" | 0.81 / 0.19                         | 1.06                 |
-| 0.02" | 0.89 / 0.12                         | 1.42                 |
+| r_e   | offset | flux inside caustic (F150W / F444W) | subhalo signal ratio |
+|-------|--------|-------------------------------------|----------------------|
+| 0.04" | 0.03"  | 0.73 / 0.24                         | 0.97                 |
+| 0.04" | 0.05"  | 0.83 / 0.14                         | 1.17                 |
+| 0.04" | 0.07"  | 0.88 / 0.08                         | 1.34                 |
+| 0.06" | 0.07"  | 0.74 / 0.12                         | 1.14                 |
+| 0.08" | 0.03"  | 0.50 / 0.26                         | 0.90                 |
+| 0.10" | 0.07"  | 0.49 / 0.15                         | 1.08                 |
 
-At r_e = 0.30" (the first version of this case) the source is about twice the caustic and both bands
-see nearly the same ring. 0.02" (~160 pc at z = 1) is a compact clump, a third of an image pixel before
-lensing.
+Earlier versions of this case used r_e = 0.30" with 0.03" offsets, which gave both bands nearly the same
+ring and the same signal, and then r_e = 0.02" (signal ratio ~2), a third of an image pixel and
+unrealistically small. 0.04" (~320 pc at z = 1) is a compact star-forming clump whose half-light diameter
+is larger than a pixel. The price is that the centres sit well inside and well outside the caustic, not
+just either side of it.
 
-*Why 90 e-/s.* At case 1's 500 e-/s the compact, highly magnified source reaches a peak arc S/N of
-~120. A total flux of 90 e-/s, the same in both bands, gives the inside band a peak arc S/N of ~50, as
-in case 1. The outside band is slightly fainter.
+*Why 180 e-/s.* At case 1's 500 e-/s the compact, highly magnified source would be far brighter than
+case 1's arcs. A total flux of 180 e-/s, the same in both bands, gives the brighter band a peak arc S/N
+of ~50, as in case 1.
 
 `intensity_for_total_flux` sets the `intensity` by integrating the profile numerically on a fine
 (0.001") grid. The image is linear in `intensity`, and numerical integration avoids depending on the profile's
 internal normalisation convention. The two bands' profiles differ only by a shift, so they get the same
 intensity.
 """
-source_total_flux = 90.0
+source_total_flux = 180.0
 
 source_profile = dict(
     ell_comps=al.convert.ell_comps_from(axis_ratio=0.68, angle=50.0),
-    effective_radius=0.02,
+    effective_radius=0.04,
     sersic_index=1.0,
 )
 
@@ -556,7 +561,7 @@ __Positions__
 The multiple-image positions of each band's source centre, solved in the image plane with
 `al.PointSolver` (`PyAutoLens:autolens/point/solver/point_solver.py`), for the positions likelihood in
 the early (parametric) SLaM stages. Unlike case 1, the bands have different source centres, so each band
-gets its own positions: four for the inside band, two for the outside band (four at 10^11 Msun). The
+gets its own positions: four for the inside band, two for the outside band. The
 pipeline reads the reference band's (the first in `--bands`).
 """
 solver = al.PointSolver.for_grid(

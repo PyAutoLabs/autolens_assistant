@@ -28,15 +28,18 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
   arc S/N F150W 48, F444W 16; lens 37. Any fits/HPC output on the 1500 s mocks (S/N ~ 260) are stale.
 - `dataset/imaging/jwst_pl_smooth_caustic_offset_two_band/{no_subhalo,subhalo_m8.5..m11.0}/wavebands/{F150W,F444W}/`
   — phenomenological series case 2 (`scripts/simulators/jwst_pl_smooth_caustic_offset_two_band.py`,
-  2026-11-30): both bands the same compact smooth `Sersic` (n=1, r_e 0.02", q 0.68, 50 deg, total flux
-  90 e-/s); only the centre differs. F150W just inside the tangential caustic (0.056", 0.042"; 89% of
-  its flux inside; 4 images), F444W just outside (0.104", 0.078"; 12% inside; 2 images, 4 at 10^11).
-  Both 0.03" either side of case 1's centre, which lies on the caustic. Same mass, lens light, PSF and
-  55 s noise as case 1. Peak arc S/N 50 (in) / 47.5 (out). Positions are per band. Noise-free subhalo
-  signal, inside ~2x outside at every mass (10^10: 28,775 vs 14,303; 10^8.5: 243 vs 122).
-  History: the first version used r_e 0.30" (~2x the caustic). Both bands then looked alike and the
-  signal was equal to within a few %, which is why the source was shrunk the same day. Size scans:
-  `scripts/scratch/caustic_offset/scan*.py`.
+  2026-11-30): both bands the same compact smooth `Sersic` (n=1, r_e 0.04", q 0.68, 50 deg, total flux
+  180 e-/s); only the centre differs. F150W inside the tangential caustic (0.024", 0.018", 0.03" from
+  the lens centre; 88% of its flux inside; 4 images), F444W outside (0.136", 0.102", 0.17"; 8% inside;
+  2 images at every mass). Both 0.07" either side of case 1's centre, which lies on the caustic. Same
+  mass, lens light, PSF and 55 s noise as case 1. Peak arc S/N 51 (in) / 49 (out); S/N>3 pixels 1,091
+  vs 607. Positions are per band. Noise-free subhalo signal, inside ~1.5x outside at every mass
+  (10^10: 12,106 vs 8,040; 10^8.5: 75 vs 48).
+  History (same day): r_e 0.30" with 0.03" offsets made both bands look alike, with equal signal.
+  r_e 0.02" gave a ~2x ratio but is a third of a pixel, so the user rejected it as unrealistic. At
+  "just" inside/outside offsets a bigger source gives no signal difference: sources equidistant from the
+  caustic have about the same light where the subhalo maps back. Hence the 0.07" offsets (user's choice).
+  Scans: `scripts/scratch/caustic_offset/scan*.py`.
 
 ## Where we are now
 
