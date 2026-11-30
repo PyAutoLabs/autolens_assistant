@@ -6,20 +6,23 @@ A phenomenological two-band (F150W, F444W) strong-lens simulation built to be *i
 a realistic galaxy. The two bands differ in exactly one thing: where the source centre sits relative to
 the tangential caustic.
 
-- **F150W, inside:** the source centre is just inside the tangential caustic, so the source's brightest
-  part is imaged four times, with a bright merging pair on the fold near the subhalo.
-- **F444W, outside:** the source centre is just outside the tangential caustic, so the brightest part is
-  imaged only twice and is less magnified. The rest of the extended source still forms a ring.
+- **F150W, inside:** the source sits just inside the tangential caustic, so most of its light is imaged
+  four times, with a bright merging pair on the fold near the subhalo.
+- **F444W, outside:** the source sits just outside the tangential caustic, so most of its light is
+  imaged only twice and is less magnified.
 
-The source profile is the same smooth Sersic (n = 1, exponential) in both bands, with the same effective
-radius, ellipticity and total flux. Everything else is identical too: pixel scale (0.06"), PSF (one
+The source is compact, with a half-light radius (0.02") well below the caustic's size (0.09" to 0.18"
+from its centre), so it lies mostly on one side of the caustic: 89% of the F150W source's flux falls
+inside it and 12% of the F444W source's. The profile is the same smooth Sersic (n = 1, exponential) in
+both bands, with the same effective radius, ellipticity and total flux. Everything else is identical too: pixel scale (0.06"), PSF (one
 Gaussian), noise (sky and exposure time) and lens light. Mass is shared because lensing is achromatic. A
 difference in subhalo sensitivity between the bands, or a gain from fitting them jointly, can therefore
 only come from the source position.
 
 The mass model, redshifts, subhalo position, lens light, PSF and noise are those of
-`jwst_pl_steep_smooth_two_band.py` (case 1 of this phenomenological series). The source is case 1's
-smooth F444W source, now in both bands, and the two centres sit either side of case 1's centre.
+`jwst_pl_steep_smooth_two_band.py` (case 1 of this phenomenological series). The source has case 1's
+smooth F444W shape (n = 1, axis ratio 0.68 at 50 degrees) at a 15x smaller size, in both bands, and the
+two centres sit either side of case 1's centre.
 The subhalo mass is swept over M_200 = 10^8.5 ... 10^11 Msun in 0.5 dex steps, with a matched no-subhalo
 control. All dataset types share one noise realisation per band.
 
@@ -65,7 +68,7 @@ on where the source sits relative to the tangential caustic:
   pair on the fold either side of the subhalo, at about (-0.80", -1.76") and (0.84", -1.65"). The
   subhalo therefore sits in bright, stretched emission with strong gradients.
 - **Outside**, the source centre is imaged only twice, at about (-1.81", -0.02") and (1.46", 1.56"),
-  neither near the subhalo. The subhalo sees only the source's fainter outer light, at lower
+  neither near the subhalo. The subhalo sees only the source's faint outer light, at lower
   magnification.
 
 Merging images near a fold are where flux-ratio anomalies have long been used to probe substructure
@@ -96,7 +99,8 @@ Each band's seed is fixed, so all dataset types of a band share the same noise r
 differences between dataset types are due to the subhalo alone.
 
 The sky level (0.9 e-/s per 0.06" pixel) and exposure time (55 s) are those of case 1,
-`jwst_pl_steep_smooth_two_band.py`, which set the exposure for a brightest-pixel S/N of ~50.
+`jwst_pl_steep_smooth_two_band.py`, which set the exposure for a brightest-pixel S/N of ~50. The compact
+source is fainter than case 1's (see __Source Light__), so its peak arc S/N is also ~50.
 """
 pixel_scales = 0.06
 shape_native = (201, 201)
@@ -115,8 +119,9 @@ mask_radius = 3.5
 __Grid__
 
 Both bands share one 201 x 201 grid (~12" x 12") whose central pixel is at (0.0, 0.0). The lens core
-uses a 32 x 32 sub-grid and everything beyond 0.3" uses 8 x 8, as in case 1. The n = 1 source has no
-central cusp, so it needs no core to converge.
+uses a 32 x 32 sub-grid and everything beyond 0.3" uses 8 x 8 (0.0075" sub-pixels), as in case 1. That
+resolves the lensed 0.02" source: 8 x 8 and 16 x 16 agree to <= 0.14 sigma per pixel (sum (D/sigma)^2
+<= 0.15 over the image; check in `scripts/scratch/caustic_offset/converge_flux.py`).
 """
 grid = al.Grid2D.uniform(shape_native=shape_native, pixel_scales=pixel_scales)
 
@@ -237,8 +242,8 @@ caustic. The two centres here lie on the same line, 0.03" either side of it:
 | F150W | inside   | (0.056", 0.042") | 0.07"                     |
 | F444W | outside  | (0.104", 0.078") | 0.13"                     |
 
-The offset is 30% of the caustic's radius in that direction, 0.24 of the source's 0.30" effective radius
-and half a 0.06" image pixel. For the no-subhalo tracer and every subhalo mass up to 10^10.5 Msun the
+The offset is 30% of the caustic's radius in that direction, 1.5 times the source's 0.02" effective
+radius and half a 0.06" image pixel. For the no-subhalo tracer and every subhalo mass up to 10^10.5 Msun the
 inside centre has four images and the outside centre two. At 10^11 Msun the subhalo adds a small caustic
 of its own, and the outside centre also gets four images.
 
@@ -273,26 +278,46 @@ for waveband, source in source_dict.items():
 """
 __Source Light__
 
-One Sersic per band with the same profile: n = 1 (exponential), r_e = 0.30", axis ratio 0.68 at 50
-degrees (case 1's smooth F444W source), and the same total flux, `source_total_flux` (e-/s). Only the
-centre differs. A standard `al.lp.Sersic` is used: unlike case 1's n = 4 source, an n = 1 profile has no
-central cusp, so it needs no core for the simulation to converge.
+One Sersic per band with the same profile: n = 1 (exponential), r_e = 0.02", axis ratio 0.68 at 50
+degrees, and the same total flux, `source_total_flux` (e-/s). Only the centre differs. A standard
+`al.lp.Sersic` is used: unlike case 1's n = 4 source, an n = 1 profile has no central cusp, so it needs
+no core for the simulation to converge.
 
-`intensity_for_total_flux` sets the `intensity` by integrating the profile numerically on a fine (0.004")
-grid. The image is linear in `intensity`, and numerical integration avoids depending on the profile's
+*Why 0.02".* With the centres 0.03" from the caustic, only a source this compact lies mostly on one side
+of it. A noise-free scan (`scripts/scratch/caustic_offset/scan_small.py`) gave the fraction of each
+band's source flux inside the caustic, and the ratio of the inside to the outside subhalo signal at
+M_200 = 10^10 Msun:
+
+| r_e   | flux inside caustic (F150W / F444W) | subhalo signal ratio |
+|-------|-------------------------------------|----------------------|
+| 0.30" | 0.13 / 0.11                         | 0.99                 |
+| 0.05" | 0.67 / 0.26                         | 0.91                 |
+| 0.03" | 0.81 / 0.19                         | 1.06                 |
+| 0.02" | 0.89 / 0.12                         | 1.42                 |
+
+At r_e = 0.30" (the first version of this case) the source is about twice the caustic and both bands
+see nearly the same ring. 0.02" (~160 pc at z = 1) is a compact clump, a third of an image pixel before
+lensing.
+
+*Why 90 e-/s.* At case 1's 500 e-/s the compact, highly magnified source reaches a peak arc S/N of
+~120. A total flux of 90 e-/s, the same in both bands, gives the inside band a peak arc S/N of ~50, as
+in case 1. The outside band is slightly fainter.
+
+`intensity_for_total_flux` sets the `intensity` by integrating the profile numerically on a fine
+(0.001") grid. The image is linear in `intensity`, and numerical integration avoids depending on the profile's
 internal normalisation convention. The two bands' profiles differ only by a shift, so they get the same
 intensity.
 """
-source_total_flux = 500.0
+source_total_flux = 90.0
 
 source_profile = dict(
     ell_comps=al.convert.ell_comps_from(axis_ratio=0.68, angle=50.0),
-    effective_radius=0.30,
+    effective_radius=0.02,
     sersic_index=1.0,
 )
 
-fine_pixel_scale = 0.004
-fine_half_width = 2.0
+fine_pixel_scale = 0.001
+fine_half_width = 0.5
 
 
 def intensity_for_total_flux(profile_cls, total_flux, **kwargs):
@@ -353,7 +378,7 @@ def convolved_image_from(obj):
 
 
 source_plane_grid = al.Grid2D.uniform(
-    shape_native=(200, 200), pixel_scales=0.006, origin=(0.08, 0.06), over_sample_size=1
+    shape_native=(200, 200), pixel_scales=0.003, origin=(0.08, 0.06), over_sample_size=1
 )
 
 tracer_dict = {}
