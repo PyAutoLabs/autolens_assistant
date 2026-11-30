@@ -26,6 +26,18 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
   (deterministic, ~10 min to regenerate). The user wants interpretable, not realistic, sources.
   Exposure time cut 1500 s -> 55 s (2026-11-24) for brightest-pixel S/N ~ 50 (user's target): peak
   arc S/N F150W 48, F444W 16; lens 37. Any fits/HPC output on the 1500 s mocks (S/N ~ 260) are stale.
+- `dataset/imaging/jwst_pl_smooth_caustic_offset_two_band/{no_subhalo,subhalo_m8.5..m11.0}/wavebands/{F150W,F444W}/`
+  — phenomenological series case 2 (`scripts/simulators/jwst_pl_smooth_caustic_offset_two_band.py`,
+  2026-11-30): both bands the same smooth `Sersic` (n=1, r_e 0.30", q 0.68, 50 deg, case 1's F444W
+  source); only the centre differs. F150W just inside the tangential caustic (0.056", 0.042"; 4 images),
+  F444W just outside (0.104", 0.078"; 2 images, 4 at 10^11). Both 0.03" either side of case 1's centre,
+  which lies on the caustic. Same mass, lens light, PSF and 55 s noise as case 1. Positions are per band.
+  Finding: the source (r_e 0.30") is ~2x the caustic, so both bands' rings look alike (peak S/N 17.6
+  vs 16.7). The noise-free subhalo signal is equal to within a few % at every mass (10^10: 158 vs 160).
+  A noise-free scan (`scripts/scratch/caustic_offset/scan.py`) of r_e 0.05-0.30" and offsets 0.03-0.06"
+  keeps inside/outside within ~10%, with the sign flipping; source size dominates instead (r_e 0.05":
+  ~26,000). The two bands' data do differ (sum (dI/sigma)^2 ~ 6,000), so a joint fit sees two different
+  datasets, but this experiment is not expected to show an inside/outside subhalo-sensitivity difference.
 
 ## Where we are now
 
