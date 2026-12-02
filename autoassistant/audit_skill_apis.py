@@ -448,19 +448,33 @@ def _dotted_callee(node: ast.AST) -> Optional[Symbol]:
     return None
 
 
-_signature_cache: dict[int, Optional[inspect.Signature]] = {}
+# Keyed by the callable itself, never by id(): resolving a classmethod such as
+# `al.Imaging.from_fits` returns a new bound method that is freed straight after,
+# and CPython reuses a freed object's id, so an id key handed one method another
+# method's signature (false "unexpected keyword argument" reports, #202). Holding
+# the object as the key keeps its id taken, and equal bound methods (same function,
+# same class) still share one entry.
+_signature_cache: dict[object, Optional[inspect.Signature]] = {}
+
+
+def _compute_signature(obj: object) -> Optional[inspect.Signature]:
+    try:
+        return inspect.signature(obj)  # type: ignore[arg-type]
+    except (TypeError, ValueError):  # builtins, C extensions, odd metaclasses
+        return None
+    except Exception:  # noqa: BLE001 - never let introspection crash the audit
+        return None
 
 
 def _signature_of(obj: object) -> Optional[inspect.Signature]:
-    key = id(obj)
-    if key not in _signature_cache:
-        try:
-            _signature_cache[key] = inspect.signature(obj)  # type: ignore[arg-type]
-        except (TypeError, ValueError):  # builtins, C extensions, odd metaclasses
-            _signature_cache[key] = None
-        except Exception:  # noqa: BLE001 - never let introspection crash the audit
-            _signature_cache[key] = None
-    return _signature_cache[key]
+    try:
+        if obj in _signature_cache:
+            return _signature_cache[obj]
+    except Exception:  # noqa: BLE001 - unhashable, or an odd __eq__: compute, do not cache
+        return _compute_signature(obj)
+    signature = _compute_signature(obj)
+    _signature_cache[obj] = signature
+    return signature
 
 
 def _accepted_hint(names: list[str], bad: str) -> str:
