@@ -1,7 +1,7 @@
 ---
 title: Project state
 type: state
-last_touched: 2026-11-24
+last_touched: 2026-12-02
 ---
 
 # Project state
@@ -40,6 +40,15 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
   "just" inside/outside offsets a bigger source gives no signal difference: sources equidistant from the
   caustic have about the same light where the subhalo maps back. Hence the 0.07" offsets (user's choice).
   Scans: `scripts/scratch/caustic_offset/scan*.py`.
+- `dataset/imaging/jwst_pl_smooth_base_two_band/{no_subhalo,subhalo_m8.5..m11.0}/wavebands/{F150W,F444W}/`
+  — phenomenological **base case** (`scripts/simulators/jwst_pl_smooth_base_two_band.py`, 2026-12-02):
+  both bands identical (only noise seeds 1/2 differ). Source: standard `Sersic` n=1, r_e 0.10", q 0.68,
+  50 deg, 646 e-/s, centre (0.08", 0.06") = case 1's, inside the tangential caustic (76% of flux inside,
+  4 images) but not central. The planned follow-ups each change one band: an **offset** case and a
+  **compact** case. Same pixels, PSF, 55 s noise, lens light and subhalo position (-0.10", -1.90") as
+  cases 1/2, but mass axis ratio 0.70 (was 0.95, angle 76.8 kept) so the caustic is 0.179"-0.410"
+  (2.3x). Peak arc S/N 50; arc S/N 31 at the subhalo. Signal F150W = F444W: 10^10 2,897; 10^8.5 17.
+  Not committed (deterministic). Journal: `2026-12-02-base-two-band-simulator.md`.
 
 ## Where we are now
 
@@ -105,6 +114,11 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
   silently loaded stale pip copies (2026.4).
 - Code gate false positive: `al.Grid2D.uniform(..., over_sample_size=1)` in the steep/smooth simulator
   is flagged with `PointSolver.for_grid`'s argument list; the real signature has `over_sample_size`.
+- `al.convert.ell_comps_from` converts an array `angle` to radians **in place**
+  (`PyAutoGalaxy:autogalaxy/convert.py:74`); `al.convert.axis_ratio_and_angle_from` returns arrays, so
+  reusing its angle across calls silently rotates the profile. Pass a float. (Cost a wrong caustic scan.)
+- For an elliptical lens the arc is not on the tangential critical curve: at q 0.7 the critical curve is
+  at 1.62" along -x but the arc ridge is at 1.90". Place subhaloes on the arc's S/N ridge, not the curve.
 - `af.SearchGridSearch` on a `FactorGraphModel` needs the per-cell graph rebuild in the script
   (`FactorGraphSearchGridSearch`); the workspace `simultaneous.py` grid search fits only one band.
 
@@ -112,3 +126,4 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
 
 - `2026-11-06-multiband-subhalo-pipeline.md` — pipeline written, sharing verified, upstream grid-search issues found.
 - `2026-11-18-steep-smooth-two-band-simulator.md` — phenomenological steep (thin arc) vs smooth (thick arc) simulator + subhalo mass sweep.
+- `2026-12-02-base-two-band-simulator.md` — base case: identical bands, source inside a 2.3x larger caustic (mass q 0.70).
