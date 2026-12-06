@@ -141,7 +141,7 @@ cluster lensing a route into high-redshift ISM and gas studies.
   them spectroscopically confirmed.
 
 **Use when:**
-- Pointing to a single-core cluster with a compact, well-constrained lensing
+- Pointing to a cluster with a compact, well-constrained lensing
   configuration as a counterpoint to Abell 2744.
 
 **Do not use for:**
