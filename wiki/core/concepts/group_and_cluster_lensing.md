@@ -6,7 +6,7 @@ sources:
       - autogalaxy/galaxy/galaxy.py
       - autogalaxy/galaxy/galaxy_model_csv.py
     pinned_commit: main
-last_updated: 2026-07-25
+last_updated: 2026-12-06
 ---
 
 # Multi-galaxy, group- and cluster-scale lensing
@@ -119,6 +119,10 @@ For the custom-profile route, see
 
 ## Related pages
 
+- Flagship systems, one per regime, in the literature wiki:
+  [`sdss-j1011-0143`](../../literature/entities/sdss-j1011-0143.md) (multi_galaxy),
+  [`cassowary-19`](../../literature/entities/cassowary-19.md) (group) and
+  [`abell-2744`](../../literature/entities/abell-2744.md) (cluster).
 - `autolens_workspace/*/multi_galaxy`, `*/group` (incl.
   `features/group_halo`) and `*/cluster` — the three regime packages.
 - [`api/csv_api.md`](../api/csv_api.md) — cluster-scale CSV composition.

@@ -76,6 +76,8 @@ should use this wiki.
 - Lens-finding initiatives: [[space-warps]], [[lens-finding-challenge]].
 - Notable individual lenses: [[abell-1201]], [[cosmic-horseshoe]],
   [[razor-arc]], [[cosmos-web-ring]].
+- Regime flagships (multi_galaxy, group, cluster): [[sdss-j1011-0143]],
+  [[cassowary-19]], [[abell-2744]].
 - Software: [[pyautolens]], [[lenstronomy]], [[slam-pipeline]],
   [[pyautofit]].
 

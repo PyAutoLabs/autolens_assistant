@@ -58,6 +58,8 @@ magnification at every position behind it.
 
 ## See also
 
+- [[sdss-j1011-0143]], [[cassowary-19]], [[abell-2744]] — one flagship system per
+  regime (multi_galaxy, group, cluster).
 - [[hubble-frontier-fields]]
 - [[lensed-supernovae]]
 - [[line-of-sight-effects]]
