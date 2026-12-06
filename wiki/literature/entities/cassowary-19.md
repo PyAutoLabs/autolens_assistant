@@ -1,5 +1,5 @@
 ---
-title: CASSOWARY 19 (SDSS J0900+2234)
+title: CASSOWARY 19 (CSWA 19)
 type: entity
 topics: [specific-lens, group-lensing, mass-models]
 sources:
@@ -7,14 +7,16 @@ sources:
 status: drafted
 ---
 
-# CASSOWARY 19 (SDSS J0900+2234)
+# CASSOWARY 19 (CSWA 19)
 
 ## What it is
 
-A **group-scale** strong lens from the CASSOWARY sample of wide-separation lenses. A
-lens group bends one dominant background source into a bright extended arc with
-counter-images. It is the reference system for the **group** regime: member galaxies
-plus a dominant group-scale dark halo, still lensing one main extended source.
+A **group-scale** strong lens from the CASSOWARY sample. It is the reference system
+for the **group** regime: member galaxies plus a dominant group-scale dark halo,
+lensing one main extended source.
+
+TODO: add a CASSOWARY catalogue reference before recording the SDSS designation
+(SDSS J0900+2234 in the parent plan) or describing the arc morphology.
 
 ## Key facts
 
@@ -31,7 +33,7 @@ plus a dominant group-scale dark halo, still lensing one main extended source.
 - **Why it matters for PyAutoLens:** it is a refereed group-lens result produced with
   PyAutoLens. A tutorial on this system can therefore reproduce a published model:
   dPIE members plus an optional group halo, with the source modelled at pixel level.
-  That makes it the natural system for the halo-choice tutorial in
+  That makes it a candidate system for the halo-choice tutorial in
   `autolens_workspace/*/group/features/group_halo/`.
 
 ## Papers

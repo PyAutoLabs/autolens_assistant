@@ -15,7 +15,7 @@ status: drafted
 
 ## What it is
 
-A massive merging galaxy cluster at z = 0.3072 and one of the six
+A massive galaxy cluster at z = 0.3072 and one of the six
 [[hubble-frontier-fields]] clusters. Many background galaxies are multiply imaged
 across a wide redshift range, so the cluster is modelled from multiple-image
 positions with one mass model shared by every source. It is the reference system
@@ -37,10 +37,15 @@ for the **cluster** regime.
   imaging revealed 75 new multiple images and candidates of 16 sources around the
   northern and north-western sub-structures
   ([[sources-cluster-lensing#furtak-2023-uncover-abell-2744]]).
-- **A merging, multi-halo system.** Abell 2744 shows that a cluster can have one or
-  more host halos. For the simplest relaxed cluster, point to Abell S1063
+- **More than one mass concentration.** The JWST models above constrain lensing by
+  sub-clusters well outside the main core, so Abell 2744 teaches that a cluster
+  model may need one or more host halos. For a single-core cluster with a compact,
+  well-constrained strong-lensing configuration, point to Abell S1063
   (RXC J2248.7-4431), modelled with 47 multiple images of 16 sources at
   z = 1.0–6.1 ([[sources-cluster-lensing#caminha-2016-abell-s1063]]).
+  TODO: cite a paper that establishes Abell 2744's merger dynamics before calling it
+  "merging" here; S1063's dynamical state is debated, so do not call it relaxed
+  without a citation.
 - **Why it matters for PyAutoLens:** `autolens_workspace/*/cluster/start_here.py`
   fits the pre-JWST gold sample on purpose, because it is fast and robust. When a
   user asks how this compares with the published JWST models, say that those use
@@ -53,7 +58,7 @@ for the **cluster** regime.
 - Bergamini et al. 2023 (ApJ): GLASS-JWST model with the infalling regions
   (`Bergamini2023GLASS`, arXiv:2303.10210).
 - Furtak et al. 2023: UNCOVER extended structures (`Furtak2023`, arXiv:2212.04381).
-- Caminha et al. 2016: Abell S1063, the relaxed counterpoint (`Caminha2016`,
+- Caminha et al. 2016: Abell S1063, the single-core counterpoint (`Caminha2016`,
   arXiv:1512.04555).
 - Lotz et al. 2017: Frontier Fields survey design (`Lotz2017`, arXiv:1605.06567).
 

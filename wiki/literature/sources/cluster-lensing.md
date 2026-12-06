@@ -141,7 +141,12 @@ cluster lensing a route into high-redshift ISM and gas studies.
   them spectroscopically confirmed.
 
 **Use when:**
-- Pointing to a simpler, relaxed real cluster as a counterpoint to merging Abell 2744.
+- Pointing to a single-core cluster with a compact, well-constrained lensing
+  configuration as a counterpoint to Abell 2744.
+
+**Do not use for:**
+- The dynamical state of Abell S1063 (relaxed or merging); this paper does not
+  establish it.
 
 ## Lotz 2017 — Frontier Fields survey design
 
