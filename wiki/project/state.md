@@ -1,7 +1,7 @@
 ---
 title: Project state
 type: state
-last_touched: 2026-12-02
+last_touched: 2026-12-07
 ---
 
 # Project state
@@ -49,6 +49,13 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
   cases 1/2, but mass axis ratio 0.70 (was 0.95, angle 76.8 kept) so the caustic is 0.179"-0.410"
   (2.3x). Peak arc S/N 50; arc S/N 31 at the subhalo. Signal F150W = F444W: 10^10 2,897; 10^8.5 17.
   Not committed (deterministic). Journal: `2026-12-02-base-two-band-simulator.md`.
+- `dataset/imaging/jwst_pl_base_compact_two_band/{no_subhalo,subhalo_m8.5..m11.0}/wavebands/{F150W,F444W}/`
+  — **compact** case on the base (`scripts/simulators/jwst_pl_base_compact_two_band.py`, 2026-12-07):
+  F150W source steeper and more compact, `SersicCore` n=4, r_e 0.04", core 0.01", 262 e-/s (rescaled
+  to peak S/N 50, the user's choice). F444W = base case exactly (byte-identical data). S/N>3 pixels 808 vs
+  1,670. The compact source makes four knots. The subhalo, unmoved, sits on the left knot's flank (arc S/N 12.5 vs
+  30.7). Signal F150W/F444W: 10^8.5 33.5/16.6 (2.0x), 10^10 5,235/2,904 (1.8x), 10^11 1.6x. Not
+  committed. Journal: `2026-12-07-base-compact-two-band-simulator.md`.
 
 ## Where we are now
 
@@ -127,3 +134,4 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
 - `2026-11-06-multiband-subhalo-pipeline.md` — pipeline written, sharing verified, upstream grid-search issues found.
 - `2026-11-18-steep-smooth-two-band-simulator.md` — phenomenological steep (thin arc) vs smooth (thick arc) simulator + subhalo mass sweep.
 - `2026-12-02-base-two-band-simulator.md` — base case: identical bands, source inside a 2.3x larger caustic (mass q 0.70).
+- `2026-12-07-base-compact-two-band-simulator.md` — compact case: F150W n=4 r_e 0.04" source, ~2x the subhalo signal of the base band.
