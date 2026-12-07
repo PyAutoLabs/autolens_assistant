@@ -56,6 +56,14 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
   1,670. The compact source makes four knots. The subhalo, unmoved, sits on the left knot's flank (arc S/N 12.5 vs
   30.7). Signal F150W/F444W: 10^8.5 33.5/16.6 (2.0x), 10^10 5,235/2,904 (1.8x), 10^11 1.6x. Not
   committed. Journal: `2026-12-07-base-compact-two-band-simulator.md`.
+- `dataset/imaging/jwst_pl_base_offset_two_band/{no_subhalo,subhalo_m8.5..m11.0}/wavebands/{F150W,F444W}/`
+  — **offset** case on the base (`scripts/simulators/jwst_pl_base_offset_two_band.py`, 2026-12-07):
+  F444W source mirrored radially across the fold, out of the caustic as far as the base source is inside it
+  (0.082" along the 53-deg line; (0.212", 0.159"), 22% of flux inside, 2 images). Same profile and 646 e-/s
+  (peak S/N already ~50). F150W = base case exactly (byte-identical). S/N>3 pixels 1,659 vs 1,237. The
+  subhalo, unmoved, sits on the double's faint lower tail (arc S/N 7.7 vs 30.7). Signal F444W/F150W:
+  10^8.5 7.8/16.6 (0.47), 10^10 1,786/2,897 (0.62), 10^11 0.68. Not committed. Journal:
+  `2026-12-07-base-offset-two-band-simulator.md`.
 
 ## Where we are now
 
@@ -135,3 +143,4 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
 - `2026-11-18-steep-smooth-two-band-simulator.md` — phenomenological steep (thin arc) vs smooth (thick arc) simulator + subhalo mass sweep.
 - `2026-12-02-base-two-band-simulator.md` — base case: identical bands, source inside a 2.3x larger caustic (mass q 0.70).
 - `2026-12-07-base-compact-two-band-simulator.md` — compact case: F150W n=4 r_e 0.04" source, ~2x the subhalo signal of the base band.
+- `2026-12-07-base-offset-two-band-simulator.md` — offset case: F444W source mirrored out of the caustic, ~0.5x the subhalo signal at low mass.
