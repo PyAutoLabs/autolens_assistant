@@ -1,7 +1,7 @@
 ---
 title: Project state
 type: state
-last_touched: 2026-12-07
+last_touched: 2026-12-08
 ---
 
 # Project state
@@ -64,8 +64,22 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
   subhalo, unmoved, sits on the double's faint lower tail (arc S/N 7.7 vs 30.7). Signal F444W/F150W:
   10^8.5 7.8/16.6 (0.47), 10^10 1,786/2,897 (0.62), 10^11 0.68. Not committed. Journal:
   `2026-12-07-base-offset-two-band-simulator.md`.
+- `dataset/imaging/jwst_pl_smooth_base_two_band_no_noise/no_subhalo/wavebands/{F150W,F444W}/` — the base
+  case's `no_subhalo` **without noise** (`scripts/simulators/jwst_pl_smooth_base_two_band_no_noise.py`,
+  2026-12-08): the data are the noise-free convolved image, and the noise map, PSF and positions are
+  byte-identical to the base case's (`add_poisson_noise_to_data=False`, same seeds). It is the noise test
+  of the mass-slope bias. Not committed. Journal: `2026-12-08-mass-slope-bias-diagnostic.md`.
 
 ## Where we are now
+
+- **Mass-slope bias (2026-12-08).** The no_subhalo `mass_total[1]` slopes miss the truth 2.073: the base
+  case joint fit gives 2.022 (2.015, 2.032), F444W 2.023, F150W 2.056; caustic-offset joint 1.838.
+  Diagnostic pipeline `scripts/subhalo_multiband/subhalo_multiband_mass_bias_slam.py` (`PIPELINE=mass_bias`)
+  imports the mock script's stages, runs them to `mass_total[1]` (no subhalo), and adds
+  `mass_parametric[1]` (PowerLaw + MGE source refit right after `source_lp[1]`, a side branch). It writes
+  `mass_bias/mass_bias_summary.json` (offsets from tracer.json truth) and has a `--compare` table. On
+  already-fitted datasets it resumes and runs only `mass_parametric[1]`. That depends on the mock script's
+  current uncommitted n_live values (n_live is in the Nautilus identifier). Smoke-tested only.
 
 - Pipeline split (2026-11-11) into `scripts/subhalo_multiband/subhalo_multiband_real_data_slam.py`
   (SLaM, then the `subhalo[1]` 2 x 2 grid search and the `subhalo[2]` refine) and
@@ -88,7 +102,9 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
 
 ## In flight
 
-- Nothing running. `hpc/sync.conf` is set (euclid_jump, /mnt/ral/c4072114/PyAuto/autolens_assistant).
+- Nothing running. Next to submit: `PIPELINE=mass_bias` on `jwst_pl_smooth_base_two_band_no_noise` (3 arms) and on
+  `jwst_pl_smooth_base_two_band` with `DATASET_TYPES=no_subhalo` (adds mass_parametric to existing fits).
+  `hpc/sync.conf` is set (euclid_jump, /mnt/ral/c4072114/PyAuto/autolens_assistant).
   Submit from local: `hpc/sync push-submit gpu submit_subhalo_multiband.sh --export=ALL,DATASET=jwst_pl_sersic_two_band`
   (6 arms + dependent `--compare` job), then `hpc/sync pull` / `hpc/sync logs`.
 
@@ -144,3 +160,4 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
 - `2026-12-02-base-two-band-simulator.md` — base case: identical bands, source inside a 2.3x larger caustic (mass q 0.70).
 - `2026-12-07-base-compact-two-band-simulator.md` — compact case: F150W n=4 r_e 0.04" source, ~2x the subhalo signal of the base band.
 - `2026-12-07-base-offset-two-band-simulator.md` — offset case: F444W source mirrored out of the caustic, ~0.5x the subhalo signal at low mass.
+- `2026-12-08-mass-slope-bias-diagnostic.md` — slope-bias table, noise-free base mock, mass_parametric pipeline.

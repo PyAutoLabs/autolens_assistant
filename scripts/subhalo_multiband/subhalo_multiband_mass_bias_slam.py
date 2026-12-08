@@ -1,0 +1,478 @@
+"""
+SLaM Mass-Slope Bias Diagnostic: Multi-Band Imaging, Mock Data, No Subhalo
+==========================================================================
+
+The `mass_total[1]` fits of the `no_subhalo` mocks sometimes recover a power-law slope that misses the
+truth (2.073) by more than 3 sigma. This pipeline tests where that bias comes from. It runs the SLaM
+stages of `subhalo_multiband_mock_data_slam.py` up to and including `mass_total[1]` (no subhalo
+stage), plus one extra search, `mass_parametric[1]`, then compares every fitted mass parameter with the
+simulation's truth.
+
+The candidate causes and how this pipeline separates them:
+
+- **Noise.** Run it on `jwst_pl_smooth_base_two_band_no_noise` (the base case's `no_subhalo` without
+  noise, but with the same noise map). With noise-free data the posterior should be centred on the
+  truth. A slope that is still biased rules noise out.
+- **The Delaunay source.** `mass_parametric[1]` refits the mass as a `PowerLaw` straight after
+  `source_lp[1]`, with the parametric MGE source instead of a pixelization. If its slope is unbiased and
+  has honest errors where `mass_total[1]`'s is not, the pixelized source is to blame (biased, or with
+  over-tight errors).
+- **The PSF or pixel sampling.** If both searches are biased on noise-free data, the remaining suspects
+  are the PSF/pixel sampling and the model's over-sampling (see __Over-Sampling Caveat__).
+
+__Contents__
+
+**Shared Stages:** The SLaM stages are imported from the mock-data script, so they are identical.
+**Over-Sampling Caveat:** The light-profile over-sampling the fits use, and why it matters here.
+**MASS PARAMETRIC PIPELINE:** `PowerLaw` + shear with the `source_lp[1]` MGE source, refitted.
+**Truth:** The simulation's true lens mass and shear, read from `tracer.json`.
+**Mass Bias Summary:** Median, 1 and 3 sigma intervals and the offset from the truth, per search.
+**Run:** `source_lp[1]` -> `mass_parametric[1]`, then the normal chain to `mass_total[1]`.
+**Compare:** Tabulates the summaries of every completed run of a dataset.
+**Command Line:** Entry point.
+
+__Shared Stages__
+
+`source_lp`, `source_pix_1`, `source_pix_2`, `light_lp`, `mass_total` and `bands_from` are imported
+from `subhalo_multiband_mock_data_slam.py`, not copied. The two scripts therefore cannot drift apart.
+The output path is the same, `output/subhalo_multiband/<dataset>/<dataset_type>/<bands>/`, and so are
+every search name and model, so this script resumes the mock script's completed stages and vice versa.
+On a dataset already fitted with the mock pipeline (e.g. the noisy `jwst_pl_smooth_base_two_band`),
+only `mass_parametric[1]` actually runs. That gives the Delaunay test on the noisy data for the price of
+one search.
+
+`mass_parametric[1]` is a side branch: no later stage uses its result. The chain to `mass_total[1]` is
+exactly the normal pipeline, so its slope can be compared directly with the existing fits.
+
+__Over-Sampling Caveat__
+
+`bands_from` over-samples the light profiles 4 x 4 within 0.3" of the lens centre and 2 x 2 beyond,
+so the arcs at ~1.9" are evaluated at sub-size 2. The simulator used 8 x 8 there. Pixelized sources use
+the adaptive 4 / 2 map of `_adapt_from`. On noise-free data a model evaluated more coarsely than the
+data were simulated cannot reach chi^2 = 0. If both searches stay biased on the noise-free dataset,
+re-run with finer over-sampling before blaming the PSF.
+
+The simulated data are exempt from the real-data inspection gate.
+"""
+
+from autolens import jax_wrapper  # Sets JAX environment before other imports
+
+import argparse
+import json
+from pathlib import Path
+from typing import Sequence
+
+import autofit as af
+import autolens as al
+from autonerves import conf
+
+from subhalo_multiband_mock_data_slam import (
+    Band,
+    _dataset_model_list_from,
+    _factor_child,
+    _fit_factor_graph,
+    _positions_list,
+    bands_from,
+    light_lp,
+    mass_total,
+    output_path_from,
+    source_lp,
+    source_pix_1,
+    source_pix_2,
+)
+
+
+"""
+__MASS PARAMETRIC PIPELINE__
+
+Straight after `source_lp[1]`, the shared lens mass becomes an elliptical `PowerLaw`, initialised from
+the `source_lp[1]` `Isothermal` (`al.util.chaining.mass_from`, centre freed, as in `mass_total`). The
+shared shear and each band's alignment carry their `source_lp[1]` posteriors. Each band's lens light is
+fixed to its `source_lp[1]` MGE (as `mass_total[1]` fixes it to `light[1]`; the Gaussian amplitudes are
+linear and are re-solved at every step). Each band's MGE source is refitted with priors passed from
+`source_lp[1]`: a parametric source must be free for the slope to be constrained honestly.
+
+The source is passed as `af.Model(al.Galaxy, bulge=<source_lp[1] bulge model>)` rather than via
+`al.util.chaining.source_from`, which also reads a `disk` these source galaxies do not have.
+
+The search has the same budget as `mass_total[1]` and no `n_like_max`, because the whole point is to
+compare posterior widths: a search stopped early would give the wrong ones. The position penalty is the
+one `mass_total[1]` uses (threshold from `source_lp[1]`, x 2, between 0.2" and 0.8").
+"""
+
+
+def mass_parametric(
+    settings_search: af.SettingsSearch,
+    bands: Sequence[Band],
+    source_lp_result,
+    positions: al.Grid2DIrregular,
+    n_batch: int = 10,
+):
+    reference = source_lp_result[0]
+
+    mass = al.util.chaining.mass_from(
+        mass=af.Model(al.mp.PowerLaw),
+        mass_result=reference.model.galaxies.lens.mass,
+        unfix_mass_centre=True,
+    )
+    shear = reference.model.galaxies.lens.shear
+
+    positions_likelihood = reference.positions_likelihood_from(
+        factor=2.0, positions=positions, minimum_threshold=0.2, maximum_threshold=0.8
+    )
+
+    model_list, analysis_list = [], []
+
+    for i, band in enumerate(bands):
+        child = source_lp_result[i]
+
+        model_list.append(
+            af.Collection(
+                galaxies=af.Collection(
+                    lens=af.Model(
+                        al.Galaxy,
+                        redshift=child.instance.galaxies.lens.redshift,
+                        bulge=child.instance.galaxies.lens.bulge,
+                        disk=None,
+                        mass=mass,
+                        shear=shear,
+                    ),
+                    source=af.Model(
+                        al.Galaxy,
+                        redshift=child.instance.galaxies.source.redshift,
+                        bulge=child.model.galaxies.source.bulge,
+                    ),
+                ),
+                dataset_model=child.model.dataset_model,
+            )
+        )
+
+        analysis_list.append(
+            al.AnalysisImaging(
+                dataset=band.dataset,
+                positions_likelihood_list=_positions_list(i, positions_likelihood),
+            )
+        )
+
+    return _fit_factor_graph(
+        name="mass_parametric[1]",
+        model_list=model_list,
+        analysis_list=analysis_list,
+        settings_search=settings_search,
+        n_live=1000 + 50 * (len(bands) - 1),
+        n_batch=n_batch,
+    )
+
+
+"""
+__Truth__
+
+The true lens mass and shear, from the reference band's `tracer.json` (the lens is the tracer's first
+galaxy). Reading the tracer rather than hard-coding values keeps the summary right for any mock.
+"""
+
+MASS_PARAMETERS = {
+    "einstein_radius": lambda mass, shear: mass.einstein_radius,
+    "slope": lambda mass, shear: mass.slope,
+    "ell_comps_0": lambda mass, shear: mass.ell_comps[0],
+    "ell_comps_1": lambda mass, shear: mass.ell_comps[1],
+    "centre_0": lambda mass, shear: mass.centre[0],
+    "centre_1": lambda mass, shear: mass.centre[1],
+    "gamma_1": lambda mass, shear: shear.gamma_1,
+    "gamma_2": lambda mass, shear: shear.gamma_2,
+}
+
+
+def truth_from(band_path: Path) -> dict:
+    tracer = al.from_json(file_path=band_path / "tracer.json")
+    lens = tracer.galaxies[0]
+    return {
+        name: float(getter(lens.mass, lens.shear)) for name, getter in MASS_PARAMETERS.items()
+    }
+
+
+"""
+__Mass Bias Summary__
+
+For each search, each mass parameter's posterior median, its 1 and 3 sigma intervals, the truth, and the
+offset `(median - truth) / sigma`, with sigma the 1 sigma half-width on the side facing the truth. `in_3_sigma` says
+whether the truth lies inside the 3 sigma interval. The values come from the joint samples and are read
+from the reference band's view of the model (the mass and shear are shared, so every band sees the same).
+
+The summary is written to `mass_bias/mass_bias_summary.json` next to the searches' output.
+"""
+
+
+def _lens_of(instance):
+    lens = _factor_child(instance, 0).galaxies.lens
+    return lens.mass, lens.shear
+
+
+def search_summary_from(result, truth: dict) -> dict:
+    samples = result.samples
+
+    median_mass, median_shear = _lens_of(samples.median_pdf())
+    bounds = {
+        sigma: (
+            _lens_of(samples.values_at_lower_sigma(sigma=sigma)),
+            _lens_of(samples.values_at_upper_sigma(sigma=sigma)),
+        )
+        for sigma in (1.0, 3.0)
+    }
+
+    summary = {}
+
+    for name, getter in MASS_PARAMETERS.items():
+        median = float(getter(median_mass, median_shear))
+        lower_1, upper_1 = (float(getter(*lens)) for lens in bounds[1.0])
+        lower_3, upper_3 = (float(getter(*lens)) for lens in bounds[3.0])
+        true = truth[name]
+
+        sigma_towards_truth = (upper_1 - median) if true > median else (median - lower_1)
+        offset = (median - true) / sigma_towards_truth if sigma_towards_truth > 0 else float("nan")
+
+        summary[name] = dict(
+            median=median,
+            sigma_1=[lower_1, upper_1],
+            sigma_3=[lower_3, upper_3],
+            truth=true,
+            offset_sigma=offset,
+            in_3_sigma=bool(lower_3 <= true <= upper_3),
+        )
+
+    summary["log_evidence"] = float(samples.log_evidence)
+    summary["max_log_likelihood"] = float(samples.max_log_likelihood_sample.log_likelihood)
+
+    return summary
+
+
+def _print_summary(search_name: str, summary: dict):
+    print(f"\n{search_name}  (ln Z = {summary['log_evidence']:.2f}, max ln L = {summary['max_log_likelihood']:.2f})")
+    print(f"  {'parameter':<16} {'truth':>9} {'median':>9} {'1 sigma':>21} {'offset':>8} {'in 3 sig':>9}")
+    for name in MASS_PARAMETERS:
+        row = summary[name]
+        interval = f"({row['sigma_1'][0]:.4f}, {row['sigma_1'][1]:.4f})"
+        print(
+            f"  {name:<16} {row['truth']:>9.4f} {row['median']:>9.4f} {interval:>21} "
+            f"{row['offset_sigma']:>+8.2f} {str(row['in_3_sigma']):>9}"
+        )
+
+
+"""
+__Run__
+
+`source_lp[1]`, then `mass_parametric[1]`, then the normal chain `source_pix[1]` -> `source_pix[2]` ->
+`light[1]` -> `mass_total[1]`, with the mock script's own stage functions and arguments. There is no
+subhalo stage. `path_prefix` and `unique_tag` are the mock script's, so completed stages are resumed.
+"""
+
+
+def run(
+    dataset_name: str = "jwst_pl_smooth_base_two_band_no_noise",
+    dataset_type: str = "no_subhalo",
+    band_names: Sequence[str] = ("F150W", "F444W"),
+    free_alignment: bool = True,
+    max_offset: float = 0.5,
+    max_rotation: float = 10.0,
+    n_batch: int = 10,
+    use_sparse_operator: bool = True,
+) -> dict:
+    dataset_path = Path("dataset") / "imaging" / dataset_name / dataset_type
+
+    bands, info_list = bands_from(
+        dataset_path=dataset_path,
+        band_names=band_names,
+        use_sparse_operator=use_sparse_operator,
+    )
+
+    reference_info = info_list[0]
+    mask_radius = reference_info["mask_radius"]
+    redshift_lens = reference_info["redshift_lens"]
+    redshift_source = reference_info["redshift_source"]
+
+    positions = al.Grid2DIrregular(
+        al.from_json(file_path=dataset_path / "wavebands" / band_names[0] / "positions.json")
+    )
+
+    truth = truth_from(dataset_path / "wavebands" / band_names[0])
+
+    settings_search = af.SettingsSearch(
+        path_prefix=Path("subhalo_multiband") / dataset_name / dataset_type,
+        unique_tag="_".join(band_names),
+        info=None,
+        session=None,
+    )
+
+    source_lp_result = source_lp(
+        settings_search=settings_search,
+        bands=bands,
+        dataset_model_list=_dataset_model_list_from(
+            n_bands=len(bands),
+            free_alignment=free_alignment,
+            max_offset=max_offset,
+            max_rotation=max_rotation,
+        ),
+        positions=positions,
+        mask_radius=mask_radius,
+        redshift_lens=redshift_lens,
+        redshift_source=redshift_source,
+        n_batch=n_batch,
+    )
+
+    mass_parametric_result = mass_parametric(
+        settings_search=settings_search,
+        bands=bands,
+        source_lp_result=source_lp_result,
+        positions=positions,
+        n_batch=n_batch,
+    )
+
+    source_pix_result_1, _, _ = source_pix_1(
+        settings_search=settings_search,
+        bands=bands,
+        source_lp_result=source_lp_result,
+        positions=positions,
+        n_batch=n_batch,
+    )
+
+    source_pix_result_2, dataset_list, adapt_images_list = source_pix_2(
+        settings_search=settings_search,
+        bands=bands,
+        source_lp_result=source_lp_result,
+        source_pix_result_1=source_pix_result_1,
+        n_batch=n_batch,
+    )
+
+    light_result = light_lp(
+        settings_search=settings_search,
+        bands=bands,
+        dataset_list=dataset_list,
+        adapt_images_list=adapt_images_list,
+        source_lp_result=source_lp_result,
+        source_pix_result_1=source_pix_result_1,
+        source_pix_result_2=source_pix_result_2,
+        mask_radius=mask_radius,
+        n_batch=n_batch,
+    )
+
+    mass_total_result, _ = mass_total(
+        settings_search=settings_search,
+        bands=bands,
+        dataset_list=dataset_list,
+        adapt_images_list=adapt_images_list,
+        source_lp_result=source_lp_result,
+        source_pix_result_1=source_pix_result_1,
+        source_pix_result_2=source_pix_result_2,
+        light_result=light_result,
+        positions=positions,
+        n_batch=n_batch,
+    )
+
+    summary = dict(
+        dataset_name=dataset_name,
+        dataset_type=dataset_type,
+        bands=list(band_names),
+        noise_added=reference_info.get("noise_added", True),
+        searches={
+            "mass_parametric[1]": search_summary_from(mass_parametric_result, truth),
+            "mass_total[1]": search_summary_from(mass_total_result, truth),
+        },
+    )
+
+    output_path = output_path_from(settings_search) / "mass_bias"
+    output_path.mkdir(parents=True, exist_ok=True)
+
+    with open(output_path / "mass_bias_summary.json", "w") as f:
+        json.dump(summary, f, indent=4)
+
+    print(f"\n{dataset_name} / {dataset_type} / {'+'.join(band_names)} (noise added: {summary['noise_added']})")
+    for search_name, search_summary in summary["searches"].items():
+        _print_summary(search_name, search_summary)
+    print(f"\nMass bias summary: {(output_path / 'mass_bias_summary.json').resolve()}")
+
+    return summary
+
+
+"""
+__Compare__
+
+Reads every `mass_bias_summary.json` under `output/subhalo_multiband/<dataset_name>/` and prints one row
+per (dataset type, band set, search) with the slope and Einstein radius, their offsets from the truth in
+sigma, and whether the truth is inside 3 sigma.
+"""
+
+
+def compare(dataset_name: str = "jwst_pl_smooth_base_two_band_no_noise"):
+    root = Path(conf.instance.output_path) / "subhalo_multiband" / dataset_name
+
+    rows = []
+    for path in sorted(root.glob("*/*/mass_bias/mass_bias_summary.json")):
+        with open(path) as f:
+            rows.append(json.load(f))
+
+    if not rows:
+        print(f"No mass bias summaries under {root.resolve()}")
+        return
+
+    header = (
+        f"{'dataset_type':<13} {'bands':<13} {'search':<19} {'slope':>8} {'off':>6} {'3sig':>5} "
+        f"{'R_E':>8} {'off':>6} {'3sig':>5}"
+    )
+    print(header)
+    print("-" * len(header))
+
+    for row in sorted(rows, key=lambda r: (r["dataset_type"], len(r["bands"]), r["bands"])):
+        for search_name, search in row["searches"].items():
+            slope, einstein_radius = search["slope"], search["einstein_radius"]
+            print(
+                f"{row['dataset_type']:<13} {'+'.join(row['bands']):<13} {search_name:<19} "
+                f"{slope['median']:>8.4f} {slope['offset_sigma']:>+6.2f} {'yes' if slope['in_3_sigma'] else 'NO':>5} "
+                f"{einstein_radius['median']:>8.4f} {einstein_radius['offset_sigma']:>+6.2f} "
+                f"{'yes' if einstein_radius['in_3_sigma'] else 'NO':>5}"
+            )
+
+
+"""
+__Command Line__
+
+    --dataset        dataset name (default jwst_pl_smooth_base_two_band_no_noise)
+    --dataset_type   default no_subhalo
+    --bands          comma-separated band list; the first is the astrometric reference
+    --fixed_alignment fix every band's offset and rotation to the reference frame instead of fitting them
+    --max_offset     half-width of the uniform grid-offset prior, arcsec (default 0.5)
+    --max_rotation   half-width of the uniform grid-rotation prior, degrees (default 10.0)
+    --no_sparse_operator  use the dense mapping-matrix inversion (needs far more GPU memory)
+    --n_batch        points per compiled likelihood batch (default 10)
+    --compare        print the table of completed runs and exit
+
+`--centre_sigma`, which the HPC compare/EXTRA_ARGS paths may pass for the mock pipeline, is accepted and
+ignored, since there is no subhalo stage.
+"""
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Multi-band SLaM mass-slope bias diagnostic (mock data, no subhalo)")
+    parser.add_argument("--dataset", default="jwst_pl_smooth_base_two_band_no_noise")
+    parser.add_argument("--dataset_type", default="no_subhalo")
+    parser.add_argument("--bands", default="F150W,F444W")
+    parser.add_argument("--fixed_alignment", action="store_true")
+    parser.add_argument("--max_offset", type=float, default=0.5)
+    parser.add_argument("--max_rotation", type=float, default=10.0)
+    parser.add_argument("--no_sparse_operator", action="store_true")
+    parser.add_argument("--centre_sigma", type=float, default=None)
+    parser.add_argument("--n_batch", type=int, default=10)
+    parser.add_argument("--compare", action="store_true")
+    args = parser.parse_args()
+
+    if args.compare:
+        compare(dataset_name=args.dataset)
+    else:
+        run(
+            dataset_name=args.dataset,
+            dataset_type=args.dataset_type,
+            band_names=[band.strip() for band in args.bands.split(",")],
+            free_alignment=not args.fixed_alignment,
+            max_offset=args.max_offset,
+            max_rotation=args.max_rotation,
+            use_sparse_operator=not args.no_sparse_operator,
+            n_batch=args.n_batch,
+        )

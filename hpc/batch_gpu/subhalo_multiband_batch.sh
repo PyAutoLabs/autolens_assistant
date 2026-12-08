@@ -24,6 +24,10 @@
 #   PIPELINE=real  scripts/subhalo_multiband/subhalo_multiband_real_data_slam.py
 #                  the same SLaM stages, then the subhalo[1] grid search and the
 #                  subhalo[2] refine. Writes .../<bands>/detection/detection_summary.json.
+#   PIPELINE=mass_bias  scripts/subhalo_multiband/subhalo_multiband_mass_bias_slam.py
+#                  the mock SLaM stages up to mass_total[1] (no subhalo), plus a
+#                  mass_parametric[1] PowerLaw refit with the MGE source after
+#                  source_lp[1]. Writes .../<bands>/mass_bias/mass_bias_summary.json.
 #
 # Both write under output/subhalo_multiband/<dataset>/<dataset_type>/<bands>/ and
 # share the SLaM searches, so an arm run with one pipeline resumes those stages
@@ -44,8 +48,9 @@ PIPELINE="${PIPELINE:-mock}"
 case "$PIPELINE" in
     mock) SCRIPT="$PROJECT_DIR/scripts/subhalo_multiband/subhalo_multiband_mock_data_slam.py" ;;
     real) SCRIPT="$PROJECT_DIR/scripts/subhalo_multiband/subhalo_multiband_real_data_slam.py" ;;
+    mass_bias) SCRIPT="$PROJECT_DIR/scripts/subhalo_multiband/subhalo_multiband_mass_bias_slam.py" ;;
     *)
-        echo "PIPELINE must be mock or real, not '$PIPELINE'"
+        echo "PIPELINE must be mock, real or mass_bias, not '$PIPELINE'"
         exit 1
         ;;
 esac

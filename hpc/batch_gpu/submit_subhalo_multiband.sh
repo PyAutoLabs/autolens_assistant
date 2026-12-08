@@ -46,6 +46,9 @@
 #   PIPELINE        mock (default: subhalo_multiband_mock_data_slam.py, subhalo
 #                   prior centred on info.json subhalo_centre) or real
 #                   (subhalo_multiband_real_data_slam.py, grid search + refine)
+#                   or mass_bias (subhalo_multiband_mass_bias_slam.py, SLaM to
+#                   mass_total[1] + mass_parametric[1], no subhalo; use
+#                   DATASET_TYPES=no_subhalo on datasets with subhalo types)
 #   DATASET_TYPES   space-separated dataset types, used when none are given as
 #                   arguments (default: every subdirectory with a wavebands/ folder)
 #   BAND_SETS       space-separated band sets, the first band of each set being its
@@ -80,8 +83,8 @@ fi
 
 PROJECT_DIR="${PROJECT_DIR:-/mnt/ral/c4072114/PyAuto/autolens_assistant}"
 PIPELINE="${PIPELINE:-mock}"
-if [ "$PIPELINE" != "mock" ] && [ "$PIPELINE" != "real" ]; then
-    echo "PIPELINE must be mock or real, not '$PIPELINE'"
+if [ "$PIPELINE" != "mock" ] && [ "$PIPELINE" != "real" ] && [ "$PIPELINE" != "mass_bias" ]; then
+    echo "PIPELINE must be mock, real or mass_bias, not '$PIPELINE'"
     exit 1
 fi
 DATASET_ROOT="$PROJECT_DIR/dataset/imaging/$DATASET"
@@ -174,12 +177,17 @@ for dataset_type in "${DATASET_TYPES[@]}"; do
             ! grep -q '"subhalo_centre"' "$reference_dir/info.json"; then
             ok=0
         fi
+        # mass_bias reads the true lens mass from the reference band's tracer.json.
+        if [ "$PIPELINE" = "mass_bias" ] && [ ! -f "$reference_dir/tracer.json" ]; then
+            ok=0
+        fi
 
         if [ $ok -eq 1 ]; then
             echo "$dataset_type $band_set" >> "$LIST_FILE"
         else
             echo "Skipping $dataset_type $band_set: missing data/noise_map/psf/info.json or positions.json" \
-                "(or, for PIPELINE=mock, subhalo_centre in ${set_bands[0]}/info.json)"
+                "(or, for PIPELINE=mock, subhalo_centre in ${set_bands[0]}/info.json;" \
+                "for PIPELINE=mass_bias, ${set_bands[0]}/tracer.json)"
         fi
     done
 done
