@@ -196,7 +196,7 @@ SOURCE_ADAPT_KEY = "('galaxies', 'source')"
 SUBHALO_MASS_LOWER = 1.0e6
 SUBHALO_MASS_UPPER = 1.0e11
 
-N_LIVE_SUBHALO = 600
+N_LIVE_SUBHALO = 1000
 
 
 """
@@ -578,7 +578,7 @@ def source_lp(
         model_list=model_list,
         analysis_list=analysis_list,
         settings_search=settings_search,
-        n_live=200 + 80 * (len(bands) - 1),
+        n_live=400 + 80 * (len(bands) - 1),
         n_batch=n_batch,
         n_like_max=200000,
     )
@@ -664,7 +664,7 @@ def source_pix_1(
         model_list=model_list,
         analysis_list=analysis_list,
         settings_search=settings_search,
-        n_live=150 + 50 * (len(bands) - 1),
+        n_live=400 + 50 * (len(bands) - 1),
         n_batch=n_batch,
         n_like_max=400000,
     )
@@ -730,7 +730,7 @@ def source_pix_2(
         model_list=model_list,
         analysis_list=analysis_list,
         settings_search=settings_search,
-        n_live=75 + 25 * (len(bands) - 1),
+        n_live=200 + 25 * (len(bands) - 1),
         n_batch=n_batch,
         n_like_max=50000,
     )
@@ -888,7 +888,7 @@ def mass_total(
         model_list=model_list,
         analysis_list=analysis_list,
         settings_search=settings_search,
-        n_live=200 + 50 * (len(bands) - 1),
+        n_live=1000 + 50 * (len(bands) - 1),
         n_batch=n_batch,
     )
 
