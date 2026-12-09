@@ -19,8 +19,9 @@ scaffolded from it. Three things live here, and they answer different questions:
 
 A science project scaffolded by [`start-new-project`](../../skills/start-new-project.md)
 also carries [`results_summary.md`](./results_summary.md) (the Publish phase's release
-notes, template [`_results_summary_template.md`](./_results_summary_template.md)) and
-`bibliography.md`.
+notes, template [`_results_summary_template.md`](./_results_summary_template.md)),
+`bibliography.md` and [`findings/`](./findings/README.md) (one file per finding, template
+[`_finding_template.md`](./_finding_template.md)).
 
 ## File naming
 
@@ -85,6 +86,15 @@ session actually reads. The entry must cover:
 Cross-link every named concept and profile/model into `wiki/core/` and
 `wiki/literature/` using `[[wiki-link]]` slugs (e.g. `[[Sersic1968]]`,
 `[[NavarroFrenkWhite1996]]`, `[[mass-sheet-degeneracy]]`).
+
+**Findings.** A result worth keeping also gets a one-file finding in
+[`findings/`](./findings/README.md): a dated one-sentence claim, its evidence and what it
+changed, shown as the results site's timeline. Draft one (`status: draft`,
+`drafted_by: agent`) when a session produces such a result, and tell the user it is a
+draft. **Only the user confirms a finding**, in their own words; then set
+`status: confirmed` and write the Cortex `result` entry as
+[`findings/README.md`](./findings/README.md) says. Never mark a finding confirmed, or log a
+`result`, on your own reading of the results.
 
 ## How to read this folder
 
