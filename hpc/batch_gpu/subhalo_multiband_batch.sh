@@ -27,9 +27,11 @@
 #   PIPELINE=mass_bias  scripts/subhalo_multiband/subhalo_multiband_mass_bias_slam.py
 #                  the mock SLaM stages up to mass_total[1] (no subhalo), plus a
 #                  mass_parametric[1] PowerLaw refit with the MGE source after
-#                  source_lp[1], with 4x4 light-profile over-sampling (--sub_size).
-#                  Writes .../<bands>_os4/mass_bias/mass_bias_summary.json
-#                  (.../<bands>/... with --sub_size=2, resuming the mock fits).
+#                  source_lp[1], with 4x4 light-profile (--sub_size) and 8x8
+#                  pixelized-source (--pix_sub_size) over-sampling on the arcs.
+#                  Writes .../<bands>_os4_pix8/mass_bias/mass_bias_summary.json
+#                  (.../<bands>/... with --sub_size=2 --pix_sub_size=4, resuming
+#                  the mock fits).
 #
 # Both write under output/subhalo_multiband/<dataset>/<dataset_type>/<bands>/ and
 # share the SLaM searches, so an arm run with one pipeline resumes those stages

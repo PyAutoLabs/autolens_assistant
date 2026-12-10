@@ -191,8 +191,11 @@ The per-band `n_live` increments scale the budgets accordingly.
 # zeroed so those edge points carry no source flux.
 EDGE_PIXELS_TOTAL = 30
 
-# Pixels of a band's source S/N map above this S/N are over-sampled at sub-size 4 rather than 2.
+# Pixels of a band's source S/N map above this S/N are over-sampled at sub-size
+# PIXELIZATION_SUB_SIZE rather than 2 for the pixelized source. The mass-bias diagnostic
+# (subhalo_multiband_mass_bias_slam.py) overrides PIXELIZATION_SUB_SIZE to test finer sampling.
 SIGNAL_TO_NOISE_THRESHOLD = 3.0
+PIXELIZATION_SUB_SIZE = 4
 
 SOURCE_ADAPT_KEY = "('galaxies', 'source')"
 
@@ -327,8 +330,8 @@ def _adapt_from(
 ):
     """
     Build one band's `HilbertSNR` image mesh and `AdaptImages` from its child result, and return that
-    band's dataset re-sampled with S/N-adaptive pixelization over-sampling (sub-size 4 above
-    `SIGNAL_TO_NOISE_THRESHOLD`, 2 elsewhere).
+    band's dataset re-sampled with S/N-adaptive pixelization over-sampling (sub-size
+    `PIXELIZATION_SUB_SIZE`, 4, above `SIGNAL_TO_NOISE_THRESHOLD`, 2 elsewhere).
 
     Adapted from `_adapt_from` in `mgl_slam_pipeline.py`, applied band by band: each band's source
     has its own morphology, so each gets its own mesh and adapt image.
@@ -360,7 +363,8 @@ def _adapt_from(
     source_snr_map = al.galaxy_snr_maps_from(result=adapt_result)[SOURCE_ADAPT_KEY]
 
     over_sample_size_pixelization = al.Array2D(
-        values=np.where(source_snr_map > SIGNAL_TO_NOISE_THRESHOLD, 4, 2), mask=band.mask
+        values=np.where(source_snr_map > SIGNAL_TO_NOISE_THRESHOLD, PIXELIZATION_SUB_SIZE, 2),
+        mask=band.mask,
     )
 
     dataset = dataset.apply_over_sampling(

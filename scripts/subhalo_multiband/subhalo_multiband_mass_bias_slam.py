@@ -17,16 +17,17 @@ The candidate causes and how this pipeline separates them:
   `source_lp[1]`, with the parametric MGE source instead of a pixelization. If its slope is unbiased and
   has honest errors where `mass_total[1]`'s is not, the pixelized source is to blame (biased, or with
   over-tight errors).
-- **Over-sampling.** The mock script evaluates light profiles at 2 x 2 on the arcs, against the
-  simulator's 8 x 8. This script uses 4 x 4 by default (`--sub_size`, see __Over-Sampling__). Comparing
-  `--sub_size=4` with `--sub_size=2` tests it.
-- **The PSF or pixel sampling.** If both searches are biased on noise-free data at 4 x 4, the PSF or
-  pixel sampling is the remaining suspect.
+- **Over-sampling.** The mock script evaluates light profiles at 2 x 2 on the arcs and the pixelized
+  source at 4 x 4 there, against the simulator's 8 x 8. This script uses 4 x 4 for light profiles
+  (`--sub_size`) and 8 x 8 for the pixelized source on the arcs (`--pix_sub_size`) by default, see
+  __Over-Sampling__. Comparing runs with different values tests it.
+- **The PSF or pixel sampling.** If both searches are still biased on noise-free data with fine
+  over-sampling, the PSF or pixel sampling is the remaining suspect.
 
 __Contents__
 
 **Shared Stages:** The SLaM stages are imported from the mock-data script, so they are identical.
-**Over-Sampling:** 4 x 4 light-profile over-sampling on the arcs by default (the mock script uses 2 x 2).
+**Over-Sampling:** 4 x 4 light profiles and 8 x 8 pixelized source on the arcs by default (mock: 2 x 2, 4 x 4).
 **MASS PARAMETRIC PIPELINE:** `PowerLaw` + shear with the `source_lp[1]` MGE source, refitted.
 **Truth:** The simulation's true lens mass and shear, read from `tracer.json`.
 **Mass Bias Summary:** Median, 1 and 3 sigma intervals and the offset from the truth, per search.
@@ -41,7 +42,7 @@ from `subhalo_multiband_mock_data_slam.py`, not copied. The two scripts therefor
 The output path is the same, `output/subhalo_multiband/<dataset>/<dataset_type>/<bands>/`, and so are
 every search name and model, so this script resumes the mock script's completed stages and vice versa.
 On a dataset already fitted with the mock pipeline (e.g. the noisy `jwst_pl_smooth_base_two_band`),
-and with `--sub_size=2` (see __Over-Sampling__), only `mass_parametric[1]` actually runs. That gives the
+and with `--sub_size=2 --pix_sub_size=4` (see __Over-Sampling__), only `mass_parametric[1]` actually runs. That gives the
 Delaunay test on the noisy data for the price of one search.
 
 `mass_parametric[1]` is a side branch: no later stage uses its result. The chain to `mass_total[1]` is
@@ -56,15 +57,22 @@ which could bias the slope by itself.
 
 This script therefore re-applies the light-profile over-sampling with sub-size `--sub_size` beyond 0.3"
 (default 4, so 4 x 4 everywhere; the core stays at least 4 x 4). It applies to the lens light in every
-stage and to the MGE source in `source_lp[1]` and `mass_parametric[1]`. The pixelized source stages keep
-the mock script's adaptive map (`_adapt_from`): 4 x 4 where the source S/N is above 3, i.e. on the arcs,
-and 2 x 2 elsewhere.
+stage and to the MGE source in `source_lp[1]` and `mass_parametric[1]`.
+
+The pixelized source stages use the mock script's adaptive map (`_adapt_from`): sub-size
+`PIXELIZATION_SUB_SIZE` where the source S/N is above 3, i.e. on the arcs, and 2 x 2 elsewhere. The mock
+script sets it to 4. This script sets it to `--pix_sub_size` (default 8, the simulator's sampling of the
+arcs) by overriding the mock module's constant before the stages run. Pixels below S/N 3 carry little
+source light and stay at 2 x 2.
 
 *Output folders.* A search's identifier is built from the search, the model and `unique_tag` only, not
 the dataset (`PyAutoFit:autofit/non_linear/paths/abstract.py`). A run with different over-sampling in the
-same folder would therefore silently resume the old fits. Any `--sub_size` other than the mock script's 2
-appends `_os<sub_size>` to `unique_tag` (e.g. `F150W_F444W_os4`). `--sub_size=2` reproduces the mock
-script exactly and writes to (and resumes) its folders.
+same folder would therefore silently resume the old fits. Each setting that differs from the mock script
+adds to `unique_tag`: `_os<sub_size>` when `--sub_size` is not 2, then `_pix<pix_sub_size>` when
+`--pix_sub_size` is not 4 (defaults: `F150W_F444W_os4_pix8`). `source_lp[1]` and `mass_parametric[1]`
+have no pixelization, so they are written under the light-profile tag alone (`F150W_F444W_os4`). Runs
+that differ only in `--pix_sub_size` therefore share and resume those two searches. `--sub_size=2
+--pix_sub_size=4` reproduces the mock script exactly and writes to (and resumes) its folders.
 
 The simulated data are exempt from the real-data inspection gate.
 """
@@ -80,6 +88,7 @@ import autofit as af
 import autolens as al
 from autonerves import conf
 
+import subhalo_multiband_mock_data_slam as mock_pipeline
 from subhalo_multiband_mock_data_slam import (
     Band,
     _dataset_model_list_from,
@@ -109,6 +118,9 @@ pixelized stages pass it on as `over_sample_size_lp` (`_adapt_from`). The sparse
 MOCK_SUB_SIZE = 2
 DEFAULT_SUB_SIZE = 4
 
+MOCK_PIX_SUB_SIZE = mock_pipeline.PIXELIZATION_SUB_SIZE
+DEFAULT_PIX_SUB_SIZE = 8
+
 
 def bands_with_over_sampling(bands: Sequence[Band], sub_size: int) -> list:
     if sub_size == MOCK_SUB_SIZE:
@@ -134,10 +146,18 @@ def bands_with_over_sampling(bands: Sequence[Band], sub_size: int) -> list:
     return updated
 
 
-def unique_tag_from(band_names: Sequence[str], sub_size: int) -> str:
-    """The mock script's tag (the band set) plus `_os<sub_size>` when the over-sampling differs from it."""
+def unique_tag_from(band_names: Sequence[str], sub_size: int, pix_sub_size: int = MOCK_PIX_SUB_SIZE) -> str:
+    """
+    The mock script's tag (the band set), plus `_os<sub_size>` and `_pix<pix_sub_size>` for each
+    over-sampling that differs from it. Called without `pix_sub_size` it gives the light-profile tag
+    used by the searches without a pixelization.
+    """
     tag = "_".join(band_names)
-    return tag if sub_size == MOCK_SUB_SIZE else f"{tag}_os{sub_size}"
+    if sub_size != MOCK_SUB_SIZE:
+        tag = f"{tag}_os{sub_size}"
+    if pix_sub_size != MOCK_PIX_SUB_SIZE:
+        tag = f"{tag}_pix{pix_sub_size}"
+    return tag
 
 
 """
@@ -321,8 +341,10 @@ __Run__
 
 `source_lp[1]`, then `mass_parametric[1]`, then the normal chain `source_pix[1]` -> `source_pix[2]` ->
 `light[1]` -> `mass_total[1]`, with the mock script's own stage functions and arguments. There is no
-subhalo stage. `path_prefix` is the mock script's. `unique_tag` is too when `sub_size` is the mock
-script's 2, so completed stages are resumed; otherwise it carries `_os<sub_size>` (see __Over-Sampling__).
+subhalo stage. `path_prefix` is the mock script's. `unique_tag` is too at the mock script's
+over-sampling, so completed stages are resumed; otherwise it carries `_os<sub_size>` / `_pix<pix_sub_size>`.
+`source_lp[1]` and `mass_parametric[1]` use `settings_search_lp`, without the `_pix` part (see
+__Over-Sampling__).
 """
 
 
@@ -336,7 +358,10 @@ def run(
     n_batch: int = 10,
     use_sparse_operator: bool = True,
     sub_size: int = DEFAULT_SUB_SIZE,
+    pix_sub_size: int = DEFAULT_PIX_SUB_SIZE,
 ) -> dict:
+    mock_pipeline.PIXELIZATION_SUB_SIZE = pix_sub_size
+
     dataset_path = Path("dataset") / "imaging" / dataset_name / dataset_type
 
     bands, info_list = bands_from(
@@ -358,15 +383,22 @@ def run(
 
     truth = truth_from(dataset_path / "wavebands" / band_names[0])
 
-    settings_search = af.SettingsSearch(
+    settings_search_lp = af.SettingsSearch(
         path_prefix=Path("subhalo_multiband") / dataset_name / dataset_type,
         unique_tag=unique_tag_from(band_names=band_names, sub_size=sub_size),
         info=None,
         session=None,
     )
 
+    settings_search = af.SettingsSearch(
+        path_prefix=Path("subhalo_multiband") / dataset_name / dataset_type,
+        unique_tag=unique_tag_from(band_names=band_names, sub_size=sub_size, pix_sub_size=pix_sub_size),
+        info=None,
+        session=None,
+    )
+
     source_lp_result = source_lp(
-        settings_search=settings_search,
+        settings_search=settings_search_lp,
         bands=bands,
         dataset_model_list=_dataset_model_list_from(
             n_bands=len(bands),
@@ -382,7 +414,7 @@ def run(
     )
 
     mass_parametric_result = mass_parametric(
-        settings_search=settings_search,
+        settings_search=settings_search_lp,
         bands=bands,
         source_lp_result=source_lp_result,
         positions=positions,
@@ -436,6 +468,7 @@ def run(
         bands=list(band_names),
         noise_added=reference_info.get("noise_added", True),
         light_profile_sub_size=sub_size,
+        pixelization_sub_size=pix_sub_size,
         searches={
             "mass_parametric[1]": search_summary_from(mass_parametric_result, truth),
             "mass_total[1]": search_summary_from(mass_total_result, truth),
@@ -450,7 +483,8 @@ def run(
 
     print(
         f"\n{dataset_name} / {dataset_type} / {'+'.join(band_names)} "
-        f"(noise added: {summary['noise_added']}, light-profile sub-size beyond 0.3\": {sub_size})"
+        f"(noise added: {summary['noise_added']}, light-profile sub-size beyond 0.3\": {sub_size}, "
+        f"pixelization sub-size above S/N 3: {pix_sub_size})"
     )
     for search_name, search_summary in summary["searches"].items():
         _print_summary(search_name, search_summary)
@@ -463,7 +497,7 @@ def run(
 __Compare__
 
 Reads every `mass_bias_summary.json` under `output/subhalo_multiband/<dataset_name>/` and prints one row
-per (dataset type, band set, over-sampling, search) with the slope and Einstein radius, their offsets from the truth in
+per (dataset type, band set, over-sampling `os` / `pix`, search) with the slope and Einstein radius, their offsets from the truth in
 sigma, and whether the truth is inside 3 sigma.
 """
 
@@ -481,7 +515,7 @@ def compare(dataset_name: str = "jwst_pl_smooth_base_two_band_no_noise"):
         return
 
     header = (
-        f"{'dataset_type':<13} {'bands':<13} {'os':>3} {'search':<19} {'slope':>8} {'off':>6} {'3sig':>5} "
+        f"{'dataset_type':<13} {'bands':<13} {'os':>3} {'pix':>3} {'search':<19} {'slope':>8} {'off':>6} {'3sig':>5} "
         f"{'R_E':>8} {'off':>6} {'3sig':>5}"
     )
     print(header)
@@ -489,13 +523,20 @@ def compare(dataset_name: str = "jwst_pl_smooth_base_two_band_no_noise"):
 
     for row in sorted(
         rows,
-        key=lambda r: (r["dataset_type"], len(r["bands"]), r["bands"], r.get("light_profile_sub_size", MOCK_SUB_SIZE)),
+        key=lambda r: (
+            r["dataset_type"],
+            len(r["bands"]),
+            r["bands"],
+            r.get("light_profile_sub_size", MOCK_SUB_SIZE),
+            r.get("pixelization_sub_size", MOCK_PIX_SUB_SIZE),
+        ),
     ):
         sub_size = row.get("light_profile_sub_size", MOCK_SUB_SIZE)
+        pix_sub_size = row.get("pixelization_sub_size", MOCK_PIX_SUB_SIZE)
         for search_name, search in row["searches"].items():
             slope, einstein_radius = search["slope"], search["einstein_radius"]
             print(
-                f"{row['dataset_type']:<13} {'+'.join(row['bands']):<13} {sub_size:>3} {search_name:<19} "
+                f"{row['dataset_type']:<13} {'+'.join(row['bands']):<13} {sub_size:>3} {pix_sub_size:>3} {search_name:<19} "
                 f"{slope['median']:>8.4f} {slope['offset_sigma']:>+6.2f} {'yes' if slope['in_3_sigma'] else 'NO':>5} "
                 f"{einstein_radius['median']:>8.4f} {einstein_radius['offset_sigma']:>+6.2f} "
                 f"{'yes' if einstein_radius['in_3_sigma'] else 'NO':>5}"
@@ -515,6 +556,8 @@ __Command Line__
     --n_batch        points per compiled likelihood batch (default 10)
     --sub_size       light-profile over-sampling beyond 0.3" (default 4; 2 reproduces and resumes the
                      mock script, any other value writes to <bands>_os<sub_size>)
+    --pix_sub_size   pixelized-source over-sampling above source S/N 3 (default 8; 4 is the mock
+                     script's, any other value adds _pix<pix_sub_size> to the pixelized stages' folder)
     --compare        print the table of completed runs and exit
 
 `--centre_sigma`, which the HPC compare/EXTRA_ARGS paths may pass for the mock pipeline, is accepted and
@@ -533,6 +576,7 @@ if __name__ == "__main__":
     parser.add_argument("--centre_sigma", type=float, default=None)
     parser.add_argument("--n_batch", type=int, default=10)
     parser.add_argument("--sub_size", type=int, default=DEFAULT_SUB_SIZE)
+    parser.add_argument("--pix_sub_size", type=int, default=DEFAULT_PIX_SUB_SIZE)
     parser.add_argument("--compare", action="store_true")
     args = parser.parse_args()
 
@@ -549,4 +593,5 @@ if __name__ == "__main__":
             use_sparse_operator=not args.no_sparse_operator,
             n_batch=args.n_batch,
             sub_size=args.sub_size,
+            pix_sub_size=args.pix_sub_size,
         )
