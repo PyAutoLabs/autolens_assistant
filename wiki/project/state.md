@@ -79,7 +79,11 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
   `mass_parametric[1]` (PowerLaw + MGE source refit right after `source_lp[1]`, a side branch). It writes
   `mass_bias/mass_bias_summary.json` (offsets from tracer.json truth) and has a `--compare` table. On
   already-fitted datasets it resumes and runs only `mass_parametric[1]`. That depends on the mock script's
-  current uncommitted n_live values (n_live is in the Nautilus identifier). Smoke-tested only.
+  n_live values (committed 186adfa; n_live is in the Nautilus identifier). Smoke-tested only.
+  **Over-sampling (2026-12-10):** light profiles are now 4x4 beyond 0.3" by default (`--sub_size`,
+  mock = 2x2 on the arcs vs the simulator's 8x8). Pixelized stages keep `_adapt_from`'s 4 (S/N>3) / 2.
+  The dataset is not in the search identifier, so `--sub_size` != 2 writes to `<bands>_os<N>`;
+  `--sub_size=2` reproduces and resumes the mock fits (needed for the cheap noisy-base run).
 
 - Pipeline split (2026-11-11) into `scripts/subhalo_multiband/subhalo_multiband_real_data_slam.py`
   (SLaM, then the `subhalo[1]` 2 x 2 grid search and the `subhalo[2]` refine) and
@@ -103,7 +107,8 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
 ## In flight
 
 - Nothing running. Next to submit: `PIPELINE=mass_bias` on `jwst_pl_smooth_base_two_band_no_noise` (3 arms) and on
-  `jwst_pl_smooth_base_two_band` with `DATASET_TYPES=no_subhalo` (adds mass_parametric to existing fits).
+  `jwst_pl_smooth_base_two_band` with `DATASET_TYPES=no_subhalo` (adds mass_parametric to existing fits
+  only with `EXTRA_ARGS=--sub_size=2`; the default 4x4 refits the whole chain in `<bands>_os4`).
   `hpc/sync.conf` is set (euclid_jump, /mnt/ral/c4072114/PyAuto/autolens_assistant).
   Submit from local: `hpc/sync push-submit gpu submit_subhalo_multiband.sh --export=ALL,DATASET=jwst_pl_sersic_two_band`
   (6 arms + dependent `--compare` job), then `hpc/sync pull` / `hpc/sync logs`.

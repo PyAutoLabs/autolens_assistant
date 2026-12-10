@@ -48,7 +48,10 @@
 #                   (subhalo_multiband_real_data_slam.py, grid search + refine)
 #                   or mass_bias (subhalo_multiband_mass_bias_slam.py, SLaM to
 #                   mass_total[1] + mass_parametric[1], no subhalo; use
-#                   DATASET_TYPES=no_subhalo on datasets with subhalo types)
+#                   DATASET_TYPES=no_subhalo on datasets with subhalo types).
+#                   It over-samples light profiles 4x4 on the arcs and writes to
+#                   <bands>_os4; EXTRA_ARGS="--sub_size=2" reproduces the mock
+#                   pipeline's 2x2 and resumes its completed fits
 #   DATASET_TYPES   space-separated dataset types, used when none are given as
 #                   arguments (default: every subdirectory with a wavebands/ folder)
 #   BAND_SETS       space-separated band sets, the first band of each set being its
