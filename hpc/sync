@@ -773,6 +773,21 @@ publish_cmd() {
     else
         echo "==> [publish] ${PULL_DIRS[*]}  →  ${RESULTS_SITE_REMOTE}/${PROJECT_NAME}/site  @  ${HPC_HOST}"
         echo ""
+        # The findings live on this machine and `push` does not send wiki/: send the
+        # findings folder first, mirrored (--delete, scoped to it), so a removed or
+        # retracted finding file is gone on the cluster too. A failed send stops the
+        # publish rather than building a front page without the findings.
+        local findings="wiki/project/findings"
+        if [[ -d "${PROJECT_ROOT}/${findings}" ]]; then
+            echo "    [findings] ${findings}/  →  ${REMOTE}"
+            ssh "${HPC_HOST}" "mkdir -p '${REMOTE_PATH}/${findings}'"
+            if ! "${RSYNC[@]}" "${EXCLUDES[@]}" --delete \
+                "${PROJECT_ROOT}/${findings}/" "${REMOTE}/${findings}/"; then
+                echo "    ERROR: ${findings}/ was not sent; the site was not built" >&2
+                return 1
+            fi
+            echo ""
+        fi
         # In braces, so nothing runs when the cd or the environment fails.
         results_remote "{ $(publish_script "${HPC_PYTHON}" .autofit_site/index .autofit_site/site "${PULL_DIRS[@]}")
 }" || rc=$?

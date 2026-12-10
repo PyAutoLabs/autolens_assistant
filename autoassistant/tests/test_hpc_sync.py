@@ -673,3 +673,40 @@ def test_a_failed_publish_skips_projects_json_and_fails(cluster, site):
     assert process.returncode == 1
     assert site["rclone"]() == []
     assert "the site was not updated" in process.stderr
+
+
+def test_publish_sends_local_findings_before_the_build(cluster, site):
+    (cluster["project"] / "wiki" / "project" / "findings").mkdir(parents=True)
+
+    process = cluster["run"]("publish")
+
+    assert process.returncode == 0, process.stdout + process.stderr
+    calls = [c for c in cluster["calls"]() if c.startswith(("ssh", "rsync"))]
+    assert len(calls) == 3
+    mkdir, send, build = calls
+    assert mkdir.startswith("ssh fakehost mkdir -p") and "wiki/project/findings" in mkdir
+    assert send.startswith("rsync") and "--delete" in send
+    assert send.endswith(
+        f"{cluster['project']}/wiki/project/findings/ "
+        f"fakehost:{cluster['remote']}/wiki/project/findings/"
+    )
+    assert "autofit.export publish" in build
+
+
+def test_publish_without_local_findings_sends_nothing(cluster, site):
+    process = cluster["run"]("publish")
+
+    assert process.returncode == 0, process.stdout + process.stderr
+    assert not [c for c in cluster["calls"]() if c.startswith("rsync")]
+    assert len([c for c in cluster["calls"]() if c.startswith("ssh")]) == 1
+
+
+def test_publish_stops_when_the_findings_are_not_sent(cluster, site):
+    (cluster["project"] / "wiki" / "project" / "findings").mkdir(parents=True)
+    _fake(cluster["bin"] / "rsync", "exit 12\n")
+
+    process = cluster["run"]("publish")
+
+    assert process.returncode == 1
+    assert "was not sent" in process.stderr
+    assert cluster["cluster"]() == []

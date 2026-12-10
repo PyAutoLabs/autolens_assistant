@@ -198,7 +198,8 @@ The default runs `python -m autofit.export publish` on the cluster over one ssh 
 for the project's result roots (the same roots `hpc/sync results` and `pull` use). It
 keeps the site's own index in `.autofit_site/index` and the build in
 `.autofit_site/site`, adds `--findings wiki/project/findings` when that folder exists
-there, and uploads the build to `<remote>/<project>/site`. It then adds or updates the
+there (it first sends this machine's `wiki/project/findings/` to the cluster, mirrored,
+since `push` does not send `wiki/`), and uploads the build to `<remote>/<project>/site`. It then adds or updates the
 project's entry in `<remote>/projects.json`, the list the landing page reads; if only
 that step fails, the publish still counts and a warning says the landing page may not
 list it. It ends by printing the site's address. `--local` does the same on this
@@ -224,7 +225,8 @@ On a cluster where rclone is not installed system-wide, set `RESULTS_RCLONE` and
 never go in the project's code.
 
 The site's timeline shows the project's findings: those the human has confirmed, and
-agent drafts marked "agent draft — not confirmed". See [`wiki/project/findings/`](../wiki/project/findings/README.md).
+agent drafts marked "agent draft — not confirmed". Figures a finding names must exist
+where the site is built; publish with `--local` to include laptop-only figures. See [`wiki/project/findings/`](../wiki/project/findings/README.md).
 
 To publish without being asked after every run, add a `kind: publish` stage to the
 campaign file: it runs the same `autofit.export publish` after each modelling stage
