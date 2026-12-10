@@ -21,7 +21,7 @@ before running anything large.
 
 ## Orient
 
-Six steps, each a small script or one command, each re-runnable:
+Seven steps, each a small script or one command, each re-runnable:
 
 1. **Index** — classify every result on disk (completed, running, interrupted with a
    checkpoint, failed, corrupt, superseded by a later fit of the same search, never
@@ -39,6 +39,9 @@ Six steps, each a small script or one command, each re-runnable:
    provenance README; `verify` before you publish.
 6. **Compare** — a rebuild against the previous release, with run-to-run scatter as
    the yardstick rather than the quoted error bars.
+7. **Publish** — the results site: the library's pages, contact sheets and gaps, with
+   the project's findings, uploaded to the private results site and listed on its
+   landing page (`hpc/sync publish`).
 
 The statistical point to keep in mind for step 6: two runs of the same sampler on the
 same data are not bitwise reproducible, and their medians can differ by much more than
@@ -177,6 +180,57 @@ files changed. `compare` fails on lenses gained, lost or duplicated, on changed
 value column reports its median and maximum z. Calibrate with
 `af.export.scatter_between(run_a, run_b, paths)` on two runs of the same fits before
 choosing a gate. Source: `PyAutoFit:autofit/export/`.
+
+## Branch — publish the results site
+
+Publish when the human wants to *look at* the results rather than ship them: after a
+campaign stage finishes, when a finding is drafted or confirmed, or when someone else
+needs to see where the sample stands. The site is private: it sits behind a login and
+only the people the human has let in can read it.
+
+```bash
+hpc/sync publish                 # build and upload on the cluster, where the results are
+hpc/sync publish output_sed      # only the named result roots
+hpc/sync publish --local         # build and upload from this machine's output roots
+```
+
+The default runs `python -m autofit.export publish` on the cluster over one ssh call,
+for the project's result roots (the same roots `hpc/sync results` and `pull` use). It
+keeps the site's own index in `.autofit_site/index` and the build in
+`.autofit_site/site`, adds `--findings wiki/project/findings` when that folder exists
+there, and uploads the build to `<remote>/<project>/site`. It then adds or updates the
+project's entry in `<remote>/projects.json`, the list the landing page reads; if only
+that step fails, the publish still counts and a warning says the landing page may not
+list it. It ends by printing the site's address. `--local` does the same on this
+machine, with the index and build under `~/.cache/pyauto_results/<project>/`.
+
+The upload is always `rclone copy`, never `rclone sync`: a copy only adds and updates
+files, so a half-built or wrong site can never delete what is already published. Keep
+it that way in any upload command you write.
+
+Set these in `hpc/sync.conf` (all optional; see `hpc/sync.conf.example`):
+
+| Key | Default | What it sets |
+|---|---|---|
+| `RESULTS_SITE_REMOTE` | `r2results:pyauto-results` | rclone remote and bucket |
+| `RESULTS_SITE_TITLE` | `PROJECT_NAME` | the site's title and its landing-page name |
+| `RESULTS_RCLONE` | `rclone` | the rclone program (a full path where it is not on PATH) |
+| `RESULTS_RCLONE_CONFIG` | empty | rclone's config file, exported as `RCLONE_CONFIG` |
+| `RESULTS_SITE_WORKDIR` | `~/.cache/pyauto_results/<project>` | where `--local` builds |
+| `RESULTS_SITE_URL` | the results site's address | printed after a publish |
+
+On a cluster where rclone is not installed system-wide, set `RESULTS_RCLONE` and
+`RESULTS_RCLONE_CONFIG` to your own copy in `sync.conf`; they are private settings and
+never go in the project's code.
+
+The site's timeline shows the project's findings: those the human has confirmed, and
+agent drafts marked "agent draft — not confirmed". See [`wiki/project/findings/`](../wiki/project/findings/README.md).
+
+To publish without being asked after every run, add a `kind: publish` stage to the
+campaign file: it runs the same `autofit.export publish` after each modelling stage
+(give it an `rclone copy` upload). It does not update `projects.json`; run
+`hpc/sync publish` once so the landing page lists the project. Source:
+`PyAutoFit:autofit/export/publish.py`, `PyAutoFit:autofit/campaign/spec.py`.
 
 ## Combine
 

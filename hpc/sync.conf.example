@@ -21,3 +21,27 @@ HPC_BASE=/path/to/hpc/scratch
 
 # Name of this project on the HPC (defaults to the local folder name if unset).
 PROJECT_NAME=autolens_assistant
+
+# ── Results site (hpc/sync publish) ──────────────────────────────────────────
+# The site is uploaded with `rclone copy` (never `sync`) to
+# $RESULTS_SITE_REMOTE/$PROJECT_NAME/site, and the project is listed in
+# $RESULTS_SITE_REMOTE/projects.json. Every key below has a default.
+
+# rclone remote and bucket the site is uploaded to.
+# RESULTS_SITE_REMOTE=r2results:pyauto-results
+
+# The site's title and its name on the landing page (default: PROJECT_NAME).
+# RESULTS_SITE_TITLE="My lens sample"
+
+# The rclone program, a full path where rclone is not on PATH (on the cluster
+# for a default publish; on this machine for publish --local).
+# RESULTS_RCLONE=/path/to/rclone
+
+# rclone's config file, exported as RCLONE_CONFIG when set (default: rclone's own).
+# RESULTS_RCLONE_CONFIG=/path/to/rclone.conf
+
+# Where publish --local keeps the site's index and build on this machine.
+# RESULTS_SITE_WORKDIR=$HOME/.cache/pyauto_results/$PROJECT_NAME
+
+# The site's address, printed after a publish.
+# RESULTS_SITE_URL=https://pyauto-results-site.pages.dev

@@ -21,7 +21,7 @@ sources:
     paths:
       - hpc/sync
     pinned_commit: main
-last_updated: 2026-12-09
+last_updated: 2026-12-10
 ---
 
 # Results libraries
@@ -108,6 +108,17 @@ as such) and a dated line for each build that saw new results; see
 `python -m autofit.export publish` updates the index, rebuilds the site and runs an upload
 command in one call, for the end of a batch script; a `kind: publish` stage in a
 campaign file runs it after each modelling stage.
+
+`hpc/sync publish [--local] [root ...]` wraps `publish` for a project: on the cluster by
+default (or on this machine with `--local`) it builds the site of the project's result
+roots with its own index (`.autofit_site/index`), adds the findings when
+`wiki/project/findings/` is there, uploads the build with `rclone copy` (never `sync`, so
+a bad build cannot delete the live site) to `<RESULTS_SITE_REMOTE>/<project>/site`, adds
+or updates the project's entry in `<RESULTS_SITE_REMOTE>/projects.json` for the landing
+page, and prints the site's address. The remote, title, rclone program and config, and
+local build folder are `RESULTS_*` keys in `hpc/sync.conf`; a failed `projects.json`
+update is only a warning. A campaign's `kind: publish` stage does not touch
+`projects.json`, so run `hpc/sync publish` once per project.
 
 ## On a cluster
 
