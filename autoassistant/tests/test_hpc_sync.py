@@ -520,3 +520,193 @@ def test_pull_full_extracts_every_new_archive(cluster):
     for name in ("search_a", "search_b"):
         assert (cluster["project"] / "output" / "lens" / name / "model.results").is_file()
     assert "extracted 2 archive(s)" in process.stdout
+
+
+# ---------------------------------------------------------------------------
+# publish: the results site
+# ---------------------------------------------------------------------------
+
+
+def _today():
+    import datetime
+
+    return datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+
+
+@pytest.fixture
+def site(cluster, tmp_path):
+    """A fake rclone over a local folder standing in for the bucket."""
+    bucket = tmp_path / "bucket"
+    bucket.mkdir()
+    rclone_log = tmp_path / "rclone.log"
+    _fake(
+        cluster["bin"] / "rclone",
+        f'echo "rclone $* config=${{RCLONE_CONFIG:-}}" >> "{rclone_log}"\n'
+        'path="${2#*:}"\n'
+        f'file="{bucket}/$path"\n'
+        'case "$1" in\n'
+        '  cat) [ -f "$file" ] || exit 3; cat "$file" ;;\n'
+        '  rcat) [ -z "${RCLONE_RCAT_EXIT:-}" ] || exit "$RCLONE_RCAT_EXIT"; mkdir -p "$(dirname "$file")"; cat > "$file" ;;\n'
+        'esac\n',
+    )
+    projects = bucket / "pyauto-results" / "projects.json"
+    return {
+        "projects": projects,
+        "rclone": lambda: rclone_log.read_text().splitlines() if rclone_log.exists() else [],
+    }
+
+
+def test_publish_builds_and_uploads_on_the_cluster(cluster, site):
+    (cluster["remote"] / "wiki" / "project" / "findings").mkdir(parents=True)
+
+    process = cluster["run"](
+        "publish",
+        extra_env={
+            "RESULTS_SITE_TITLE": "Lens sample (v2)",
+            "RESULTS_RCLONE": "rclone",
+            "RESULTS_RCLONE_CONFIG": "/cluster/rclone.conf",
+            "PYAUTO_PULL_DIRS": "output_sed",
+        },
+    )
+
+    assert process.returncode == 0, process.stdout + process.stderr
+    assert cluster["cluster"]() == [
+        "python -m autofit.export publish --index-dir .autofit_site/index"
+        " --site .autofit_site/site --title Lens sample (v2)"
+        " --findings wiki/project/findings"
+        " --upload rclone copy {site} r2results:pyauto-results/proj/site output output_sed"
+    ]
+    (ssh,) = [c for c in cluster["calls"]() if c.startswith("ssh")]
+    assert "export RCLONE_CONFIG='/cluster/rclone.conf'" in ssh
+    assert "--title 'Lens sample (v2)'" in ssh
+    assert "--upload 'rclone copy {site} r2results:pyauto-results/proj/site'" in ssh
+    # The projects.json upsert ran on the cluster, with the same rclone config.
+    assert [c.split()[1] for c in site["rclone"]()] == ["cat", "rcat"]
+    assert all(c.endswith("config=/cluster/rclone.conf") for c in site["rclone"]())
+    assert json.loads(site["projects"].read_text()) == [
+        {"id": "proj", "title": "Lens sample (v2)", "updated": _today()}
+    ]
+    assert "https://pyauto-results-site.pages.dev/proj/" in process.stdout
+    # Nothing is pulled back.
+    assert not [c for c in cluster["calls"]() if c.startswith("rsync")]
+
+
+def test_publish_names_roots_and_leaves_out_missing_findings(cluster, site):
+    process = cluster["run"]("publish", "output_sed", extra_env={"PYAUTO_PULL_DIRS": "output_sed"})
+
+    assert process.returncode == 0, process.stdout + process.stderr
+    (call,) = cluster["cluster"]()
+    assert call.endswith("r2results:pyauto-results/proj/site output_sed")
+    assert "--findings" not in call
+    assert "--title proj " in call
+    (ssh,) = [c for c in cluster["calls"]() if c.startswith("ssh")]
+    assert "RCLONE_CONFIG" not in ssh
+
+    process = cluster["run"]("publish", "typo")
+    assert process.returncode == 1
+    assert "not one of this project's result roots" in process.stdout
+
+
+def test_publish_local_builds_here_without_ssh(cluster, site, tmp_path):
+    workdir = tmp_path / "cache"
+    (cluster["project"] / "wiki" / "project" / "findings").mkdir(parents=True)
+
+    process = cluster["run"](
+        "publish", "--local",
+        extra_env={"RESULTS_SITE_WORKDIR": str(workdir), "RESULTS_SITE_REMOTE": "r2:bucket"},
+    )
+
+    assert process.returncode == 0, process.stdout + process.stderr
+    assert not [c for c in cluster["calls"]() if c.startswith("ssh")]
+    assert cluster["cluster"]() == [
+        f"python -m autofit.export publish --index-dir {workdir}/index --site {workdir}/site"
+        " --title proj --findings wiki/project/findings"
+        " --upload rclone copy {site} r2:bucket/proj/site output"
+    ]
+    assert workdir.is_dir()
+    projects = tmp_path / "bucket" / "bucket" / "projects.json"
+    assert json.loads(projects.read_text())[0]["id"] == "proj"
+
+
+def test_publish_updates_its_entry_and_keeps_the_others(cluster, site):
+    site["projects"].parent.mkdir(parents=True)
+    site["projects"].write_text(json.dumps([
+        {"id": "zeta", "title": "Zeta", "updated": "2026-01-01"},
+        {"id": "proj", "title": "Old title", "updated": "2026-01-01"},
+        {"id": "alpha", "title": "Alpha", "updated": "2026-02-02"},
+    ]))
+
+    process = cluster["run"]("publish", extra_env={"RESULTS_SITE_TITLE": "New title"})
+
+    assert process.returncode == 0, process.stdout + process.stderr
+    assert json.loads(site["projects"].read_text()) == [
+        {"id": "alpha", "title": "Alpha", "updated": "2026-02-02"},
+        {"id": "proj", "title": "New title", "updated": _today()},
+        {"id": "zeta", "title": "Zeta", "updated": "2026-01-01"},
+    ]
+
+
+def test_a_failed_projects_json_update_only_warns(cluster, site):
+    process = cluster["run"]("publish", extra_env={"RCLONE_RCAT_EXIT": "5"})
+
+    assert process.returncode == 0, process.stdout + process.stderr
+    assert "projects.json was not updated" in process.stderr
+    assert "https://pyauto-results-site.pages.dev/proj/" in process.stdout
+
+
+def test_an_unreadable_projects_json_is_never_overwritten(cluster, site):
+    _fake(cluster["bin"] / "rclone", 'case "$1" in cat) exit 1 ;; rcat) touch "$RCAT_MARK" ;; esac\n')
+    mark = cluster["project"] / "rcat_ran"
+
+    process = cluster["run"]("publish", extra_env={"RCAT_MARK": str(mark)})
+
+    assert process.returncode == 0, process.stdout + process.stderr
+    assert "projects.json was not updated" in process.stderr
+    assert not mark.exists()
+
+
+def test_a_failed_publish_skips_projects_json_and_fails(cluster, site):
+    _fake(cluster["bin"] / "python", "exit 1\n")
+
+    process = cluster["run"]("publish")
+
+    assert process.returncode == 1
+    assert site["rclone"]() == []
+    assert "the site was not updated" in process.stderr
+
+
+def test_publish_sends_local_findings_before_the_build(cluster, site):
+    (cluster["project"] / "wiki" / "project" / "findings").mkdir(parents=True)
+
+    process = cluster["run"]("publish")
+
+    assert process.returncode == 0, process.stdout + process.stderr
+    calls = [c for c in cluster["calls"]() if c.startswith(("ssh", "rsync"))]
+    assert len(calls) == 3
+    mkdir, send, build = calls
+    assert mkdir.startswith("ssh fakehost mkdir -p") and "wiki/project/findings" in mkdir
+    assert send.startswith("rsync") and "--delete" in send
+    assert send.endswith(
+        f"{cluster['project']}/wiki/project/findings/ "
+        f"fakehost:{cluster['remote']}/wiki/project/findings/"
+    )
+    assert "autofit.export publish" in build
+
+
+def test_publish_without_local_findings_sends_nothing(cluster, site):
+    process = cluster["run"]("publish")
+
+    assert process.returncode == 0, process.stdout + process.stderr
+    assert not [c for c in cluster["calls"]() if c.startswith("rsync")]
+    assert len([c for c in cluster["calls"]() if c.startswith("ssh")]) == 1
+
+
+def test_publish_stops_when_the_findings_are_not_sent(cluster, site):
+    (cluster["project"] / "wiki" / "project" / "findings").mkdir(parents=True)
+    _fake(cluster["bin"] / "rsync", "exit 12\n")
+
+    process = cluster["run"]("publish")
+
+    assert process.returncode == 1
+    assert "was not sent" in process.stderr
+    assert cluster["cluster"]() == []

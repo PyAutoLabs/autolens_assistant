@@ -44,6 +44,10 @@
 #                                                their states, pull only the index + inspect/
 #   hpc/sync results check <library.yaml>        Completeness of a declared library on the
 #                                                cluster; pulls <name>.missing.csv
+#   hpc/sync publish [--local] [root ...]        Build the results site on the cluster
+#                                                (python -m autofit.export publish), upload
+#                                                it with `rclone copy` and list the project
+#                                                in projects.json; --local does it here
 #
 # Inspect:
 #   hpc/sync tail [gpu|cpu]          Stream live SLURM log output (Ctrl+C to stop)
@@ -88,6 +92,17 @@ REMOTE_PATH="${HPC_BASE}/${PROJECT_NAME}"
 # the project's activate.sh (pushed with the code). HPC_PYTHON names the interpreter.
 HPC_ENV="${HPC_ENV:-[ -f activate.sh ] && source activate.sh >/dev/null 2>&1; true}"
 HPC_PYTHON="${HPC_PYTHON:-python}"
+
+# The results site (`publish`): where the static site is uploaded, with rclone, and
+# where it is read. RESULTS_RCLONE is the rclone program (a full path where rclone is
+# not on PATH) and RESULTS_RCLONE_CONFIG, when set, its config file (exported as
+# RCLONE_CONFIG). `publish --local` builds under RESULTS_SITE_WORKDIR.
+RESULTS_SITE_REMOTE="${RESULTS_SITE_REMOTE:-r2results:pyauto-results}"
+RESULTS_SITE_TITLE="${RESULTS_SITE_TITLE:-${PROJECT_NAME}}"
+RESULTS_SITE_URL="${RESULTS_SITE_URL:-https://pyauto-results-site.pages.dev}"
+RESULTS_RCLONE="${RESULTS_RCLONE:-rclone}"
+RESULTS_RCLONE_CONFIG="${RESULTS_RCLONE_CONFIG:-}"
+RESULTS_SITE_WORKDIR="${RESULTS_SITE_WORKDIR:-${HOME}/.cache/pyauto_results/${PROJECT_NAME}}"
 
 # ---------------------------------------------------------------------------
 # Transfer lists
@@ -660,6 +675,132 @@ results_cmd() {
     fi
 }
 
+# ---------------------------------------------------------------------------
+# Results site: build the static site of the result roots and upload it to
+# ${RESULTS_SITE_REMOTE}/${PROJECT_NAME}/site with `rclone copy` (never `sync`: a
+# copy only adds and updates, so a partial build can never delete the live site),
+# then upsert this project's entry in ${RESULTS_SITE_REMOTE}/projects.json, the list
+# the site's landing page reads. Both run where the results are: on the cluster by
+# default, on this machine with --local.
+#
+# `python -m autofit.export publish` keeps one index for all the roots it is given,
+# so the site has its own index (.autofit_site/index), apart from each root's
+# .autofit_index that `results` writes; its publish records land in .autofit_site/.
+# ---------------------------------------------------------------------------
+
+# One shell word in single quotes, for a command line that is printed and run.
+squote() {
+    local s="${1}"
+    echo "'${s//\'/\'\\\'\'}'"
+}
+
+# The merge for projects.json: the old list on stdin, the new list on stdout. This
+# project's entry is replaced (or added) with today's UTC date; the others are kept,
+# sorted by id.
+PROJECTS_JSON_MERGE='import datetime, json, sys
+text = sys.stdin.read().strip()
+entries = json.loads(text) if text else []
+if not isinstance(entries, list):
+    raise SystemExit("projects.json is not a list")
+project, title = sys.argv[1], sys.argv[2]
+entries = [entry for entry in entries if entry.get("id") != project]
+entries.append({"id": project, "title": title,
+                "updated": datetime.datetime.now(datetime.timezone.utc).date().isoformat()})
+entries.sort(key=lambda entry: str(entry.get("id", "")))
+print(json.dumps(entries, indent=2))'
+
+# The shell that upserts projects.json: `rclone cat` (a missing file — rclone exit 3
+# or 4, or on a bucket an empty cat with exit 0 — starts from []; any other failure
+# stops here, so an unreadable list is never overwritten with this one entry), the
+# merge, then `rclone rcat`.
+projects_json_script() {
+    local rclone="${1}"
+    local target
+    target="$(squote "${RESULTS_SITE_REMOTE}/projects.json")"
+    cat <<EOF
+tmp=\$(mktemp) || exit 1
+trap 'rm -f "\$tmp" "\$tmp.new"' EXIT
+${rclone} cat ${target} > "\$tmp"; rc=\$?
+if [ \$rc -eq 3 ] || [ \$rc -eq 4 ]; then echo '[]' > "\$tmp"
+elif [ \$rc -ne 0 ]; then echo "rclone cat exited \$rc" >&2; exit \$rc; fi
+python3 -c $(squote "${PROJECTS_JSON_MERGE}") $(squote "${PROJECT_NAME}") $(squote "${RESULTS_SITE_TITLE}") < "\$tmp" > "\$tmp.new" || exit 1
+${rclone} rcat ${target} < "\$tmp.new"
+EOF
+}
+
+# The whole publish as one shell script: the build and upload, then — only when they
+# worked — the projects.json upsert, whose failure is a warning. Exits with publish's
+# own code (0 ok, 1 upload failed, 2 error).
+publish_script() {
+    local python="${1}" index_dir="${2}" site_dir="${3}"
+    shift 3
+    local rclone
+    rclone="$(squote "${RESULTS_RCLONE}")"
+    local upload="${RESULTS_RCLONE} copy {site} ${RESULTS_SITE_REMOTE}/${PROJECT_NAME}/site"
+    local script=""
+    [[ -n "${RESULTS_RCLONE_CONFIG}" ]] && script+="export RCLONE_CONFIG=$(squote "${RESULTS_RCLONE_CONFIG}"); "
+    script+="findings=(); [ -d wiki/project/findings ] && findings=(--findings wiki/project/findings); "
+    script+="${python} -m autofit.export publish --index-dir $(squote "${index_dir}") --site $(squote "${site_dir}")"
+    script+=" --title $(squote "${RESULTS_SITE_TITLE}") \"\${findings[@]}\" --upload $(squote "${upload}")"
+    script+=" $(quote_args "$@")"
+    script+=$'\nrc=$?\n'
+    script+="if [ \$rc -eq 0 ]; then
+( $(projects_json_script "${rclone}")
+) || echo 'WARNING: the site is published but projects.json was not updated; the landing page may not list it' >&2
+fi
+exit \$rc"
+    echo "${script}"
+}
+
+publish_cmd() {
+    local local_mode=0 roots=() arg
+    for arg in "$@"; do
+        case "${arg}" in
+            --local) local_mode=1 ;;
+            -*) echo "ERROR: publish takes only --local and result roots (got '${arg}')"; exit 1 ;;
+            *) roots+=("${arg}") ;;
+        esac
+    done
+    restrict_pull_dirs "${roots[@]+"${roots[@]}"}"
+
+    local rc=0
+    if (( local_mode )); then
+        local workdir="${RESULTS_SITE_WORKDIR}"
+        mkdir -p "${workdir}"
+        echo "==> [publish] ${PULL_DIRS[*]}  →  ${RESULTS_SITE_REMOTE}/${PROJECT_NAME}/site  (local build in ${workdir})"
+        echo ""
+        (cd "${PROJECT_ROOT}" && bash -c "$(publish_script python "${workdir}/index" "${workdir}/site" "${PULL_DIRS[@]}")") || rc=$?
+    else
+        echo "==> [publish] ${PULL_DIRS[*]}  →  ${RESULTS_SITE_REMOTE}/${PROJECT_NAME}/site  @  ${HPC_HOST}"
+        echo ""
+        # The findings live on this machine and `push` does not send wiki/: send the
+        # findings folder first, mirrored (--delete, scoped to it), so a removed or
+        # retracted finding file is gone on the cluster too. A failed send stops the
+        # publish rather than building a front page without the findings.
+        local findings="wiki/project/findings"
+        if [[ -d "${PROJECT_ROOT}/${findings}" ]]; then
+            echo "    [findings] ${findings}/  →  ${REMOTE}"
+            ssh "${HPC_HOST}" "mkdir -p '${REMOTE_PATH}/${findings}'"
+            if ! "${RSYNC[@]}" "${EXCLUDES[@]}" --delete \
+                "${PROJECT_ROOT}/${findings}/" "${REMOTE}/${findings}/"; then
+                echo "    ERROR: ${findings}/ was not sent; the site was not built" >&2
+                return 1
+            fi
+            echo ""
+        fi
+        # In braces, so nothing runs when the cd or the environment fails.
+        results_remote "{ $(publish_script "${HPC_PYTHON}" .autofit_site/index .autofit_site/site "${PULL_DIRS[@]}")
+}" || rc=$?
+    fi
+    echo ""
+    if (( rc == 0 )); then
+        echo "    Site: ${RESULTS_SITE_URL}/${PROJECT_NAME}/"
+    else
+        echo "    publish exited ${rc} (1: the upload failed; 2: the build failed) — the site was not updated" >&2
+    fi
+    return "${rc}"
+}
+
 # Pull the campaign's small files into hpc/campaign/<name>/.
 pull_campaign() {
     local name="${1}"
@@ -1063,6 +1204,9 @@ print_help() {
     echo "  results [root ...]           Index result roots on the cluster, print their"
     echo "                               states, pull only the index + inspect/"
     echo "  results check <library.yaml> Completeness of a declared library; pulls the gaps"
+    echo "  publish [--local] [root ...] Build the results site on the cluster, upload it"
+    echo "                               (rclone copy) and list it in projects.json;"
+    echo "                               --local builds and uploads from this machine"
     echo ""
     echo "Inspect:"
     echo "  tail [gpu|cpu]               Stream live SLURM log output (default: gpu)"
@@ -1111,6 +1255,7 @@ case "$cmd" in
     report)          campaign_report "${@:2}" ;;
     act)             act "${@:2}" ;;
     results)         results_cmd "${@:2}" ;;
+    publish)         publish_cmd "${@:2}" ;;
     submit)          submit "${@:2}" ;;
     push-submit)     push_submit "${@:2}" ;;
     jobs)            jobs_cmd ;;
