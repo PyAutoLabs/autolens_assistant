@@ -112,8 +112,10 @@ campaign file runs it after each modelling stage.
 `hpc/sync publish [--local] [root ...]` wraps `publish` for a project: on the cluster by
 default (or on this machine with `--local`) it builds the site of the project's result
 roots with its own index (`.autofit_site/index`), adds the findings when
-`wiki/project/findings/` is there, uploads the build with `rclone copy` (never `sync`, so
-a bad build cannot delete the live site) to `<RESULTS_SITE_REMOTE>/<project>/site`, adds
+`wiki/project/findings/` is there, uploads the build to `<RESULTS_SITE_REMOTE>/<project>/site`
+(a full publish with `rclone sync`, capped at deleting half the build's files, so stale
+pages go but a bad build cannot empty the site; a publish of named roots with `rclone
+copy`, since its build is a subset), adds
 or updates the project's entry in `<RESULTS_SITE_REMOTE>/projects.json` for the landing
 page, and prints the site's address. The remote, title, rclone program and config, and
 local build folder are `RESULTS_*` keys in `hpc/sync.conf`; a failed `projects.json`

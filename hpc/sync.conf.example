@@ -23,8 +23,9 @@ HPC_BASE=/path/to/hpc/scratch
 PROJECT_NAME=autolens_assistant
 
 # ── Results site (hpc/sync publish) ──────────────────────────────────────────
-# The site is uploaded with `rclone copy` (never `sync`) to
-# $RESULTS_SITE_REMOTE/$PROJECT_NAME/site, and the project is listed in
+# A full publish mirrors the build into $RESULTS_SITE_REMOTE/$PROJECT_NAME/site with
+# `rclone sync` (removing stale pages, never more than half the build's files); a
+# publish of named roots only copies. The project is listed in
 # $RESULTS_SITE_REMOTE/projects.json. Every key below has a default.
 
 # rclone remote and bucket the site is uploaded to.
@@ -46,6 +47,9 @@ PROJECT_NAME=autolens_assistant
 # A SiteHook, as package.module:attribute imported from the project root, when the
 # project's folders do not name objects the default way (lens in unique_tag).
 # RESULTS_SITE_HOOK=results_site_hook:Hook
+
+# 0: a full publish copies instead of removing pages a rebuild no longer makes.
+# RESULTS_SITE_PRUNE=1
 
 # The site's address, printed after a publish.
 # RESULTS_SITE_URL=https://pyauto-results-site.pages.dev
