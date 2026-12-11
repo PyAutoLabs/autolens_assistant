@@ -1,7 +1,7 @@
 ---
 title: Project state
 type: state
-last_touched: 2026-12-08
+last_touched: 2026-12-11
 ---
 
 # Project state
@@ -76,7 +76,7 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
   case joint fit gives 2.022 (2.015, 2.032), F444W 2.023, F150W 2.056; caustic-offset joint 1.838.
   Diagnostic pipeline `scripts/subhalo_multiband/subhalo_multiband_mass_bias_slam.py` (`PIPELINE=mass_bias`)
   imports the mock script's stages, runs them to `mass_total[1]` (no subhalo), and adds
-  `mass_parametric[1]` (PowerLaw + MGE source refit right after `source_lp[1]`, a side branch). It writes
+  `mass_parametric[1]` (PowerLaw + parametric source refit right after `source_lp[1]`, a side branch). It writes
   `mass_bias/mass_bias_summary.json` (offsets from tracer.json truth) and has a `--compare` table. On
   already-fitted datasets it resumes and runs only `mass_parametric[1]`. That depends on the mock script's
   n_live values (committed 186adfa; n_live is in the Nautilus identifier). Smoke-tested only.
@@ -90,6 +90,10 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
   `_pix<N>` to the pixelized stages' folder only; source_lp/mass_parametric stay under the lp tag, so
   `_os4` and `_os4_pix8` runs share them. Defaults: `<bands>_os4` + `<bands>_os4_pix8`. Mock-identical:
   `--sub_size=2 --pix_sub_size=4`.
+  **Sersic source (2026-12-11):** `mass_parametric[1]` now fits a free `al.lp_linear.Sersic` source per
+  band (the simulated profile) instead of the MGE: centre Gaussian (sigma 0.1") on the `source_lp[1]` MGE
+  centre, r_e U(0.01", 1.0"), n and ell_comps default. New model -> new identifier, so it does not resume
+  the MGE-source fit; the rerun overwrites `mass_bias_summary.json`, but the MGE fit's own folder stays.
 
 - Pipeline split (2026-11-11) into `scripts/subhalo_multiband/subhalo_multiband_real_data_slam.py`
   (SLaM, then the `subhalo[1]` 2 x 2 grid search and the `subhalo[2]` refine) and

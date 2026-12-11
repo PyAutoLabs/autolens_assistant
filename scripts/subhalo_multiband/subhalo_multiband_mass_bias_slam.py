@@ -14,7 +14,8 @@ The candidate causes and how this pipeline separates them:
   noise, but with the same noise map). With noise-free data the posterior should be centred on the
   truth. A slope that is still biased rules noise out.
 - **The Delaunay source.** `mass_parametric[1]` refits the mass as a `PowerLaw` straight after
-  `source_lp[1]`, with the parametric MGE source instead of a pixelization. If its slope is unbiased and
+  `source_lp[1]`, with a parametric `Sersic` source (the simulated source's own profile) instead of a
+  pixelization. If its slope is unbiased and
   has honest errors where `mass_total[1]`'s is not, the pixelized source is to blame (biased, or with
   over-tight errors).
 - **Over-sampling.** The mock script evaluates light profiles at 2 x 2 on the arcs and the pixelized
@@ -28,7 +29,7 @@ __Contents__
 
 **Shared Stages:** The SLaM stages are imported from the mock-data script, so they are identical.
 **Over-Sampling:** 4 x 4 light profiles and 8 x 8 pixelized source on the arcs by default (mock: 2 x 2, 4 x 4).
-**MASS PARAMETRIC PIPELINE:** `PowerLaw` + shear with the `source_lp[1]` MGE source, refitted.
+**MASS PARAMETRIC PIPELINE:** `PowerLaw` + shear with a linear `Sersic` source per band.
 **Truth:** The simulation's true lens mass and shear, read from `tracer.json`.
 **Mass Bias Summary:** Median, 1 and 3 sigma intervals and the offset from the truth, per search.
 **Run:** `source_lp[1]` -> `mass_parametric[1]`, then the normal chain to `mass_total[1]`.
@@ -57,7 +58,7 @@ which could bias the slope by itself.
 
 This script therefore re-applies the light-profile over-sampling with sub-size `--sub_size` beyond 0.3"
 (default 4, so 4 x 4 everywhere; the core stays at least 4 x 4). It applies to the lens light in every
-stage and to the MGE source in `source_lp[1]` and `mass_parametric[1]`.
+stage, to the MGE source in `source_lp[1]` and to the Sersic source in `mass_parametric[1]`.
 
 The pixelized source stages use the mock script's adaptive map (`_adapt_from`): sub-size
 `PIXELIZATION_SUB_SIZE` where the source S/N is above 3, i.e. on the arcs, and 2 x 2 elsewhere. The mock
@@ -167,11 +168,19 @@ Straight after `source_lp[1]`, the shared lens mass becomes an elliptical `Power
 the `source_lp[1]` `Isothermal` (`al.util.chaining.mass_from`, centre freed, as in `mass_total`). The
 shared shear and each band's alignment carry their `source_lp[1]` posteriors. Each band's lens light is
 fixed to its `source_lp[1]` MGE (as `mass_total[1]` fixes it to `light[1]`; the Gaussian amplitudes are
-linear and are re-solved at every step). Each band's MGE source is refitted with priors passed from
-`source_lp[1]`: a parametric source must be free for the slope to be constrained honestly.
+linear and are re-solved at every step).
 
-The source is passed as `af.Model(al.Galaxy, bulge=<source_lp[1] bulge model>)` rather than via
-`al.util.chaining.source_from`, which also reads a `disk` these source galaxies do not have.
+Each band's source is a free `al.lp_linear.Sersic`, the profile the mocks were simulated with (n = 1,
+r_e 0.10"), so on noise-free data the model can match the source exactly and any slope bias left is not
+a source-model mismatch. `source_lp[1]` fitted an MGE, so there are no Sersic posteriors to pass on; the
+priors are set here instead. The centre is a Gaussian (sigma 0.1") on that band's `source_lp[1]` MGE
+source centre; the effective radius is uniform in 0.01"-1.0" (the default, 0-30", is far wider than any
+source in these mocks); `ell_comps` and `sersic_index` (uniform 0.8-5) keep their defaults. The intensity
+is linear and solved at every step, as the MGE amplitudes were. A parametric source must be free for the
+slope to be constrained honestly.
+
+The search's identifier includes the model, so this Sersic search writes to a new folder and does not
+resume an earlier MGE-source `mass_parametric[1]`.
 
 The search has the same budget as `mass_total[1]` and no `n_like_max`, because the whole point is to
 compare posterior widths: a search stopped early would give the wrong ones. The position penalty is the
@@ -204,6 +213,13 @@ def mass_parametric(
     for i, band in enumerate(bands):
         child = source_lp_result[i]
 
+        mge_centre = child.instance.galaxies.source.bulge.profile_list[0].centre
+
+        source_bulge = af.Model(al.lp_linear.Sersic)
+        source_bulge.centre.centre_0 = af.GaussianPrior(mean=mge_centre[0], sigma=0.1)
+        source_bulge.centre.centre_1 = af.GaussianPrior(mean=mge_centre[1], sigma=0.1)
+        source_bulge.effective_radius = af.UniformPrior(lower_limit=0.01, upper_limit=1.0)
+
         model_list.append(
             af.Collection(
                 galaxies=af.Collection(
@@ -218,7 +234,7 @@ def mass_parametric(
                     source=af.Model(
                         al.Galaxy,
                         redshift=child.instance.galaxies.source.redshift,
-                        bulge=child.model.galaxies.source.bulge,
+                        bulge=source_bulge,
                     ),
                 ),
                 dataset_model=child.model.dataset_model,
