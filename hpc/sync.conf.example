@@ -45,7 +45,7 @@ PROJECT_NAME=autolens_assistant
 
 # A SiteHook, as package.module:attribute imported from the project root, when the
 # project's folders do not name objects the default way (lens in unique_tag).
-# RESULTS_SITE_HOOK=scripts.site_hook:Hook
+# RESULTS_SITE_HOOK=results_site_hook:Hook
 
 # The site's address, printed after a publish.
 # RESULTS_SITE_URL=https://pyauto-results-site.pages.dev

@@ -98,7 +98,7 @@ HPC_PYTHON="${HPC_PYTHON:-python}"
 # not on PATH) and RESULTS_RCLONE_CONFIG, when set, its config file (exported as
 # RCLONE_CONFIG). `publish --local` builds under RESULTS_SITE_WORKDIR. RESULTS_SITE_HOOK,
 # when set, is a SiteHook as package.module:attribute, imported from the project root
-# (e.g. scripts.site_hook:Hook), for projects whose folders name objects differently.
+# (e.g. results_site_hook:Hook), for projects whose folders name objects differently.
 RESULTS_SITE_REMOTE="${RESULTS_SITE_REMOTE:-r2results:pyauto-results}"
 RESULTS_SITE_TITLE="${RESULTS_SITE_TITLE:-${PROJECT_NAME}}"
 RESULTS_SITE_URL="${RESULTS_SITE_URL:-https://pyauto-results-site.pages.dev}"

@@ -609,11 +609,11 @@ def test_publish_names_roots_and_leaves_out_missing_findings(cluster, site):
 
 
 def test_publish_passes_the_project_hook(cluster, site):
-    process = cluster["run"]("publish", extra_env={"RESULTS_SITE_HOOK": "scripts.site_hook:Hook"})
+    process = cluster["run"]("publish", extra_env={"RESULTS_SITE_HOOK": "results_site_hook:Hook"})
 
     assert process.returncode == 0, process.stdout + process.stderr
     (call,) = cluster["cluster"]()
-    assert "--hook scripts.site_hook:Hook " in call
+    assert "--hook results_site_hook:Hook " in call
 
 
 def test_publish_local_builds_here_without_ssh(cluster, site, tmp_path):
