@@ -219,10 +219,13 @@ Set these in `hpc/sync.conf` (all optional; see `hpc/sync.conf.example`):
 | `RESULTS_RCLONE_CONFIG` | empty | rclone's config file, exported as `RCLONE_CONFIG` |
 | `RESULTS_SITE_WORKDIR` | `~/.cache/pyauto_results/<project>` | where `--local` builds |
 | `RESULTS_SITE_URL` | the results site's address | printed after a publish |
+| `RESULTS_SITE_HOOK` | empty | a SiteHook (`package.module:attribute`, imported from the project root) for projects whose folders do not name objects the default way |
 
 On a cluster where rclone is not installed system-wide, set `RESULTS_RCLONE` and
 `RESULTS_RCLONE_CONFIG` to your own copy in `sync.conf`; they are private settings and
 never go in the project's code.
+
+The site names each fit's object from `unique_tag`, as the workspace scripts set it (the lens's name). A project that puts the lens in `path_prefix` and uses `unique_tag` for something else (for example `"slam"`) gets one object for every lens. Write a small `SiteHook` subclass in the project (for example `results_site_hook.py` at the project root, whose `object_of` reads the lens from the output path) and set `RESULTS_SITE_HOOK=results_site_hook:Hook`. Keep it at the project root: a project `scripts/` folder is shadowed by PyAutoFit's own `scripts` package.
 
 The site's timeline shows the project's findings: those the human has confirmed, and
 agent drafts marked "agent draft — not confirmed". Figures a finding names must exist

@@ -96,10 +96,13 @@ HPC_PYTHON="${HPC_PYTHON:-python}"
 # The results site (`publish`): where the static site is uploaded, with rclone, and
 # where it is read. RESULTS_RCLONE is the rclone program (a full path where rclone is
 # not on PATH) and RESULTS_RCLONE_CONFIG, when set, its config file (exported as
-# RCLONE_CONFIG). `publish --local` builds under RESULTS_SITE_WORKDIR.
+# RCLONE_CONFIG). `publish --local` builds under RESULTS_SITE_WORKDIR. RESULTS_SITE_HOOK,
+# when set, is a SiteHook as package.module:attribute, imported from the project root
+# (e.g. results_site_hook:Hook), for projects whose folders name objects differently.
 RESULTS_SITE_REMOTE="${RESULTS_SITE_REMOTE:-r2results:pyauto-results}"
 RESULTS_SITE_TITLE="${RESULTS_SITE_TITLE:-${PROJECT_NAME}}"
 RESULTS_SITE_URL="${RESULTS_SITE_URL:-https://pyauto-results-site.pages.dev}"
+RESULTS_SITE_HOOK="${RESULTS_SITE_HOOK:-}"
 RESULTS_RCLONE="${RESULTS_RCLONE:-rclone}"
 RESULTS_RCLONE_CONFIG="${RESULTS_RCLONE_CONFIG:-}"
 RESULTS_SITE_WORKDIR="${RESULTS_SITE_WORKDIR:-${HOME}/.cache/pyauto_results/${PROJECT_NAME}}"
@@ -742,6 +745,7 @@ publish_script() {
     script+="findings=(); [ -d wiki/project/findings ] && findings=(--findings wiki/project/findings); "
     script+="${python} -m autofit.export publish --index-dir $(squote "${index_dir}") --site $(squote "${site_dir}")"
     script+=" --title $(squote "${RESULTS_SITE_TITLE}") \"\${findings[@]}\" --upload $(squote "${upload}")"
+    [[ -n "${RESULTS_SITE_HOOK}" ]] && script+=" --hook $(squote "${RESULTS_SITE_HOOK}")"
     script+=" $(quote_args "$@")"
     script+=$'\nrc=$?\n'
     script+="if [ \$rc -eq 0 ]; then

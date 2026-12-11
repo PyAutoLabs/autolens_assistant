@@ -599,12 +599,21 @@ def test_publish_names_roots_and_leaves_out_missing_findings(cluster, site):
     assert call.endswith("r2results:pyauto-results/proj/site output_sed")
     assert "--findings" not in call
     assert "--title proj " in call
+    assert "--hook" not in call
     (ssh,) = [c for c in cluster["calls"]() if c.startswith("ssh")]
     assert "RCLONE_CONFIG" not in ssh
 
     process = cluster["run"]("publish", "typo")
     assert process.returncode == 1
     assert "not one of this project's result roots" in process.stdout
+
+
+def test_publish_passes_the_project_hook(cluster, site):
+    process = cluster["run"]("publish", extra_env={"RESULTS_SITE_HOOK": "results_site_hook:Hook"})
+
+    assert process.returncode == 0, process.stdout + process.stderr
+    (call,) = cluster["cluster"]()
+    assert "--hook results_site_hook:Hook " in call
 
 
 def test_publish_local_builds_here_without_ssh(cluster, site, tmp_path):
