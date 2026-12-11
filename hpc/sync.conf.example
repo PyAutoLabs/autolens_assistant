@@ -43,5 +43,9 @@ PROJECT_NAME=autolens_assistant
 # Where publish --local keeps the site's index and build on this machine.
 # RESULTS_SITE_WORKDIR=$HOME/.cache/pyauto_results/$PROJECT_NAME
 
+# A SiteHook, as package.module:attribute imported from the project root, when the
+# project's folders do not name objects the default way (lens in unique_tag).
+# RESULTS_SITE_HOOK=scripts.site_hook:Hook
+
 # The site's address, printed after a publish.
 # RESULTS_SITE_URL=https://pyauto-results-site.pages.dev
