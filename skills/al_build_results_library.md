@@ -205,9 +205,18 @@ that step fails, the publish still counts and a warning says the landing page ma
 list it. It ends by printing the site's address. `--local` does the same on this
 machine, with the index and build under `~/.cache/pyauto_results/<project>/`.
 
-The upload is always `rclone copy`, never `rclone sync`: a copy only adds and updates
-files, so a half-built or wrong site can never delete what is already published. Keep
-it that way in any upload command you write.
+A full publish (no roots named) uploads with `rclone sync` into the project's own
+`<remote>/<project>/site`, so pages a rebuild no longer makes (a renamed object or
+stage, a removed result) are removed from the live site. Two guards keep that safe:
+- It never deletes more than half the build's files, with a floor of 100 (rclone's `--max-delete`). Past that, rclone deletes nothing and publish fails, so a broken build cannot empty the site.
+- It touches nothing outside `<project>/site`, so `projects.json` and other projects are safe.
+
+A publish of named roots (`hpc/sync publish output_sed`) only copies. Its index then
+holds just those roots, so the build is a subset, and a sync would delete the other
+roots' pages. Set `RESULTS_SITE_PRUNE=0` to always copy.
+
+Any upload command you write yourself (a campaign `kind: publish` stage) should use
+`rclone copy`, unless it publishes every root. Never sync at the bucket root.
 
 Set these in `hpc/sync.conf` (all optional; see `hpc/sync.conf.example`):
 
@@ -219,6 +228,7 @@ Set these in `hpc/sync.conf` (all optional; see `hpc/sync.conf.example`):
 | `RESULTS_RCLONE_CONFIG` | empty | rclone's config file, exported as `RCLONE_CONFIG` |
 | `RESULTS_SITE_WORKDIR` | `~/.cache/pyauto_results/<project>` | where `--local` builds |
 | `RESULTS_SITE_URL` | the results site's address | printed after a publish |
+| `RESULTS_SITE_PRUNE` | `1` | `0` makes a full publish copy instead of removing stale pages |
 | `RESULTS_SITE_HOOK` | empty | a SiteHook (`package.module:attribute`, imported from the project root) for projects whose folders do not name objects the default way |
 
 On a cluster where rclone is not installed system-wide, set `RESULTS_RCLONE` and

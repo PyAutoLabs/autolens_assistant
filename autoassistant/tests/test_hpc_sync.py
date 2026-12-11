@@ -574,12 +574,12 @@ def test_publish_builds_and_uploads_on_the_cluster(cluster, site):
         "python -m autofit.export publish --index-dir .autofit_site/index"
         " --site .autofit_site/site --title Lens sample (v2)"
         " --findings wiki/project/findings"
-        " --upload rclone copy {site} r2results:pyauto-results/proj/site output output_sed"
+        " --upload " + _prune("rclone", "r2results:pyauto-results/proj/site") + " output output_sed"
     ]
     (ssh,) = [c for c in cluster["calls"]() if c.startswith("ssh")]
     assert "export RCLONE_CONFIG='/cluster/rclone.conf'" in ssh
     assert "--title 'Lens sample (v2)'" in ssh
-    assert "--upload 'rclone copy {site} r2results:pyauto-results/proj/site'" in ssh
+    assert "publish-prune {site} rclone r2results:pyauto-results/proj/site'" in ssh
     # The projects.json upsert ran on the cluster, with the same rclone config.
     assert [c.split()[1] for c in site["rclone"]()] == ["cat", "rcat"]
     assert all(c.endswith("config=/cluster/rclone.conf") for c in site["rclone"]())
@@ -597,6 +597,9 @@ def test_publish_names_roots_and_leaves_out_missing_findings(cluster, site):
     assert process.returncode == 0, process.stdout + process.stderr
     (call,) = cluster["cluster"]()
     assert call.endswith("r2results:pyauto-results/proj/site output_sed")
+    # Named roots build a partial site, so it is only copied, never synced.
+    assert "--upload rclone copy {site} r2results:pyauto-results/proj/site" in call
+    assert "sync" not in call
     assert "--findings" not in call
     assert "--title proj " in call
     assert "--hook" not in call
@@ -606,6 +609,53 @@ def test_publish_names_roots_and_leaves_out_missing_findings(cluster, site):
     process = cluster["run"]("publish", "typo")
     assert process.returncode == 1
     assert "not one of this project's result roots" in process.stdout
+
+
+PRUNE_SCRIPT = (
+    'n=$(find "$1" -type f | wc -l); cap=$(( n / 2 > 100 ? n / 2 : 100 )); '
+    'exec "$2" sync "$1" "$3" --max-delete "$cap"'
+)
+
+
+def _prune(rclone, dest):
+    """The upload string of a full publish, as the fake python records it."""
+    return f"bash -c '{PRUNE_SCRIPT}' publish-prune {{site}} {rclone} {dest}"
+
+
+def test_publish_can_opt_out_of_pruning(cluster, site):
+    process = cluster["run"]("publish", extra_env={"RESULTS_SITE_PRUNE": "0"})
+
+    assert process.returncode == 0, process.stdout + process.stderr
+    (call,) = cluster["cluster"]()
+    assert "--upload rclone copy {site} r2results:pyauto-results/proj/site output" in call
+    assert "sync" not in call
+
+
+@pytest.mark.parametrize("files, cap", [(10, 100), (188, 100), (250, 125), (5061, 2530)])
+def test_prune_upload_never_deletes_more_than_half_the_build(tmp_path, files, cap):
+    """The full-publish upload, split as autofit.export.publish splits it, syncs the
+    build into the project's own site/ with --max-delete max(100, files // 2)."""
+    import shlex
+    import subprocess
+
+    built = tmp_path / "site" / "objects"
+    built.mkdir(parents=True)
+    for i in range(files):
+        (built / f"{i}.html").touch()
+    log = tmp_path / "rclone.log"
+    rclone = tmp_path / "rclone"
+    rclone.write_text(f'#!/bin/bash\necho "$*" > "{log}"\n')
+    rclone.chmod(0o755)
+    upload = (
+        f"bash -c '{PRUNE_SCRIPT}' publish-prune {{site}} {rclone} r2:bucket/proj/site"
+    )
+    arguments = [a.replace("{site}", str(tmp_path / "site")) for a in shlex.split(upload)]
+
+    subprocess.run(arguments, check=True)
+
+    assert log.read_text().split() == [
+        "sync", str(tmp_path / "site"), "r2:bucket/proj/site", "--max-delete", str(cap)
+    ]
 
 
 def test_publish_passes_the_project_hook(cluster, site):
@@ -630,7 +680,7 @@ def test_publish_local_builds_here_without_ssh(cluster, site, tmp_path):
     assert cluster["cluster"]() == [
         f"python -m autofit.export publish --index-dir {workdir}/index --site {workdir}/site"
         " --title proj --findings wiki/project/findings"
-        " --upload rclone copy {site} r2:bucket/proj/site output"
+        " --upload " + _prune("rclone", "r2:bucket/proj/site") + " output"
     ]
     assert workdir.is_dir()
     projects = tmp_path / "bucket" / "bucket" / "projects.json"

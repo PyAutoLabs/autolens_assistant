@@ -99,10 +99,16 @@ HPC_PYTHON="${HPC_PYTHON:-python}"
 # RCLONE_CONFIG). `publish --local` builds under RESULTS_SITE_WORKDIR. RESULTS_SITE_HOOK,
 # when set, is a SiteHook as package.module:attribute, imported from the project root
 # (e.g. results_site_hook:Hook), for projects whose folders name objects differently.
+# A full publish (no roots named) mirrors the build into <remote>/<project>/site with
+# `rclone sync`, so pages a rebuild no longer makes are removed; it never deletes more
+# than max(100, half the build's files) (rclone --max-delete). A publish of named roots
+# only copies: the shared index then holds just those roots, so its build is a subset.
+# RESULTS_SITE_PRUNE=0 always copies. Nothing outside <project>/site is ever touched.
 RESULTS_SITE_REMOTE="${RESULTS_SITE_REMOTE:-r2results:pyauto-results}"
 RESULTS_SITE_TITLE="${RESULTS_SITE_TITLE:-${PROJECT_NAME}}"
 RESULTS_SITE_URL="${RESULTS_SITE_URL:-https://pyauto-results-site.pages.dev}"
 RESULTS_SITE_HOOK="${RESULTS_SITE_HOOK:-}"
+RESULTS_SITE_PRUNE="${RESULTS_SITE_PRUNE:-1}"
 RESULTS_RCLONE="${RESULTS_RCLONE:-rclone}"
 RESULTS_RCLONE_CONFIG="${RESULTS_RCLONE_CONFIG:-}"
 RESULTS_SITE_WORKDIR="${RESULTS_SITE_WORKDIR:-${HOME}/.cache/pyauto_results/${PROJECT_NAME}}"
@@ -739,7 +745,13 @@ publish_script() {
     shift 3
     local rclone
     rclone="$(squote "${RESULTS_RCLONE}")"
-    local upload="${RESULTS_RCLONE} copy {site} ${RESULTS_SITE_REMOTE}/${PROJECT_NAME}/site"
+    local dest="${RESULTS_SITE_REMOTE}/${PROJECT_NAME}/site"
+    local upload="${RESULTS_RCLONE} copy {site} ${dest}"
+    if [[ "${PUBLISH_FULL:-0}" == 1 && "${RESULTS_SITE_PRUNE}" != 0 ]]; then
+        # Mirror the build, removing stale pages, but never more than
+        # max(100, half the build's files): a bad build cannot empty the live site.
+        upload="bash -c $(squote 'n=$(find "$1" -type f | wc -l); cap=$(( n / 2 > 100 ? n / 2 : 100 )); exec "$2" sync "$1" "$3" --max-delete "$cap"') publish-prune {site} ${RESULTS_RCLONE} ${dest}"
+    fi
     local script=""
     [[ -n "${RESULTS_RCLONE_CONFIG}" ]] && script+="export RCLONE_CONFIG=$(squote "${RESULTS_RCLONE_CONFIG}"); "
     script+="findings=(); [ -d wiki/project/findings ] && findings=(--findings wiki/project/findings); "
@@ -766,6 +778,9 @@ publish_cmd() {
         esac
     done
     restrict_pull_dirs "${roots[@]+"${roots[@]}"}"
+    # Only a publish of every root may prune: a named subset builds a partial site.
+    PUBLISH_FULL=0
+    (( ${#roots[@]} == 0 )) && PUBLISH_FULL=1
 
     local rc=0
     if (( local_mode )); then
