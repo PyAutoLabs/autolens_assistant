@@ -64,6 +64,14 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
   subhalo, unmoved, sits on the double's faint lower tail (arc S/N 7.7 vs 30.7). Signal F444W/F150W:
   10^8.5 7.8/16.6 (0.47), 10^10 1,786/2,897 (0.62), 10^11 0.68. Not committed. Journal:
   `2026-12-07-base-offset-two-band-simulator.md`.
+- `dataset/imaging/jwst_pl_base_compact_west_two_band/{no_subhalo,subhalo_m8.5..m11.0}/wavebands/{F150W,F444W}/`
+  — the **compact** case with the subhalo moved
+  (`scripts/simulators/jwst_pl_base_compact_west_two_band.py`, 2026-12-14). It sits exactly on the west
+  image of the shared source centre, (0.484", -1.807"), the west knot's peak (the user found the flank
+  position not ideal). Arc S/N there: 50.1 / 47.3 (was 12.5 / 30.7). `no_subhalo` byte-identical to the
+  compact case. Signal F150W/F444W: 10^8.5 72.5/26.9 (2.70), 10^10 5,624/3,514 (1.60), 10^11 1.45. At
+  10^10.5 and 10^11 the subhalo splits the image: `positions.json` has 5 and 6 images (elsewhere 4).
+  Not committed. Journal: `2026-12-14-base-compact-west-two-band-simulator.md`.
 - `dataset/imaging/jwst_pl_base_offset_south_two_band/{no_subhalo,subhalo_m8.5..m11.0}/wavebands/{F150W,F444W}/`
   — the **offset** case with the subhalo moved
   (`scripts/simulators/jwst_pl_base_offset_south_two_band.py`, 2026-12-14). It sits at the midpoint of
@@ -185,3 +193,4 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
 - `2026-12-07-base-offset-two-band-simulator.md` — offset case: F444W source mirrored out of the caustic, ~0.5x the subhalo signal at low mass.
 - `2026-12-08-mass-slope-bias-diagnostic.md` — slope-bias table, noise-free base mock, mass_parametric pipeline.
 - `2026-12-14-base-offset-south-two-band-simulator.md` — offset case with the subhalo at the midpoint of both bands' southern images.
+- `2026-12-14-base-compact-west-two-band-simulator.md` — compact case with the subhalo on the west image (knot peak); image splitting at >= 10^10.5.
