@@ -1,7 +1,7 @@
 ---
 title: Project state
 type: state
-last_touched: 2026-12-11
+last_touched: 2026-12-14
 ---
 
 # Project state
@@ -64,6 +64,14 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
   subhalo, unmoved, sits on the double's faint lower tail (arc S/N 7.7 vs 30.7). Signal F444W/F150W:
   10^8.5 7.8/16.6 (0.47), 10^10 1,786/2,897 (0.62), 10^11 0.68. Not committed. Journal:
   `2026-12-07-base-offset-two-band-simulator.md`.
+- `dataset/imaging/jwst_pl_base_offset_south_two_band/{no_subhalo,subhalo_m8.5..m11.0}/wavebands/{F150W,F444W}/`
+  — the **offset** case with the subhalo moved
+  (`scripts/simulators/jwst_pl_base_offset_south_two_band.py`, 2026-12-14). It sits at the midpoint of
+  the two bands' southern images (user's choice), (-1.603", -0.356"); F150W image (-1.691", -0.267"),
+  F444W (-1.514", -0.444"). Arc S/N there: 42.7 / 34.6. `no_subhalo` byte-identical to the offset case.
+  Signal F150W/F444W: 10^8.5 13.5/7.3 (0.55), 10^10 2,410/1,081 (0.45), 10^11 0.44. The F444W share
+  stays ~0.5 even exactly on F444W's own bright image. Not committed. Journal:
+  `2026-12-14-base-offset-south-two-band-simulator.md`.
 - `dataset/imaging/jwst_pl_smooth_base_two_band_no_noise/no_subhalo/wavebands/{F150W,F444W}/` — the base
   case's `no_subhalo` **without noise** (`scripts/simulators/jwst_pl_smooth_base_two_band_no_noise.py`,
   2026-12-08): the data are the noise-free convolved image, and the noise map, PSF and positions are
@@ -176,3 +184,4 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
 - `2026-12-07-base-compact-two-band-simulator.md` — compact case: F150W n=4 r_e 0.04" source, ~2x the subhalo signal of the base band.
 - `2026-12-07-base-offset-two-band-simulator.md` — offset case: F444W source mirrored out of the caustic, ~0.5x the subhalo signal at low mass.
 - `2026-12-08-mass-slope-bias-diagnostic.md` — slope-bias table, noise-free base mock, mass_parametric pipeline.
+- `2026-12-14-base-offset-south-two-band-simulator.md` — offset case with the subhalo at the midpoint of both bands' southern images.
