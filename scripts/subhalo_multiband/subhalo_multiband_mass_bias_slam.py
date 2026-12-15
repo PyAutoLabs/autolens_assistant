@@ -112,8 +112,10 @@ __Over-Sampling Helper__
 `bands_with_over_sampling` replaces each band's light-profile over-sampling with radial bins of
 `[max(4, sub_size), sub_size, sub_size]` at 0.3" and 0.6" about the mask centre (the mock script's bins,
 with sub-size `sub_size` beyond 0.3"). The `Band` keeps the new map as `over_sample_size`, because the
-pixelized stages pass it on as `over_sample_size_lp` (`_adapt_from`). The sparse operator set by
-`bands_from` survives `apply_over_sampling`, as the mock script's __GPU Memory__ section notes.
+pixelized stages pass it on as `over_sample_size_lp` (`_adapt_from`). The sparse operator, which
+`bands_from` sets only with `--sparse_operator` (off by default), survives `apply_over_sampling`, as the
+mock script's __GPU Memory__ section notes. With 8 x 8 pixelized-source over-sampling the dense default
+needs several times the mock script's GPU memory; pass `--sparse_operator` if a pixelized stage runs out.
 """
 
 MOCK_SUB_SIZE = 2
@@ -377,7 +379,7 @@ def run(
     max_offset: float = 0.5,
     max_rotation: float = 10.0,
     n_batch: int = 10,
-    use_sparse_operator: bool = True,
+    use_sparse_operator: bool = False,
     sub_size: int = DEFAULT_SUB_SIZE,
     pix_sub_size: int = DEFAULT_PIX_SUB_SIZE,
 ) -> dict:
@@ -573,7 +575,7 @@ __Command Line__
     --fixed_alignment fix every band's offset and rotation to the reference frame instead of fitting them
     --max_offset     half-width of the uniform grid-offset prior, arcsec (default 0.5)
     --max_rotation   half-width of the uniform grid-rotation prior, degrees (default 10.0)
-    --no_sparse_operator  use the dense mapping-matrix inversion (needs far more GPU memory)
+    --sparse_operator  use the sparse (w-tilde) inversion, far less GPU memory (default: dense mapping matrix)
     --n_batch        points per compiled likelihood batch (default 10)
     --sub_size       light-profile over-sampling beyond 0.3" (default 4; 2 reproduces and resumes the
                      mock script, any other value writes to <bands>_os<sub_size>)
@@ -593,7 +595,7 @@ if __name__ == "__main__":
     parser.add_argument("--fixed_alignment", action="store_true")
     parser.add_argument("--max_offset", type=float, default=0.5)
     parser.add_argument("--max_rotation", type=float, default=10.0)
-    parser.add_argument("--no_sparse_operator", action="store_true")
+    parser.add_argument("--sparse_operator", action="store_true")
     parser.add_argument("--centre_sigma", type=float, default=None)
     parser.add_argument("--n_batch", type=int, default=10)
     parser.add_argument("--sub_size", type=int, default=DEFAULT_SUB_SIZE)
@@ -611,7 +613,7 @@ if __name__ == "__main__":
             free_alignment=not args.fixed_alignment,
             max_offset=args.max_offset,
             max_rotation=args.max_rotation,
-            use_sparse_operator=not args.no_sparse_operator,
+            use_sparse_operator=args.sparse_operator,
             n_batch=args.n_batch,
             sub_size=args.sub_size,
             pix_sub_size=args.pix_sub_size,

@@ -471,7 +471,7 @@ def run(
     max_rotation: float = 10.0,
     centre_sigma: float = SUBHALO_CENTRE_SIGMA,
     n_batch: int = 10,
-    use_sparse_operator: bool = True,
+    use_sparse_operator: bool = False,
     sub_size: int = DEFAULT_SUB_SIZE,
 ) -> dict:
     dataset_path = Path("dataset") / "imaging" / dataset_name / dataset_type
@@ -622,7 +622,8 @@ __Command Line__
     --fixed_alignment fix every band's offset and rotation to the reference frame instead of fitting them
     --max_offset     half-width of the uniform grid-offset prior, arcsec (default 0.5)
     --max_rotation   half-width of the uniform grid-rotation prior, degrees (default 10.0)
-    --no_sparse_operator  accepted for symmetry with the mock script; no stage here has a pixelization
+    --sparse_operator  accepted for symmetry with the mock script (default off); no stage here has a
+                     pixelization, so it changes nothing
     --n_batch        points per compiled likelihood batch (default 10)
     --centre_sigma   width of the Gaussian subhalo-centre prior about the true centre, arcsec (default 1.5)
     --sub_size       light-profile over-sampling beyond 0.3" (default 4; 2 is the mock script's and
@@ -640,7 +641,7 @@ if __name__ == "__main__":
     parser.add_argument("--fixed_alignment", action="store_true")
     parser.add_argument("--max_offset", type=float, default=0.5)
     parser.add_argument("--max_rotation", type=float, default=10.0)
-    parser.add_argument("--no_sparse_operator", action="store_true")
+    parser.add_argument("--sparse_operator", action="store_true")
     parser.add_argument("--centre_sigma", type=float, default=SUBHALO_CENTRE_SIGMA)
     parser.add_argument("--n_batch", type=int, default=10)
     parser.add_argument("--sub_size", type=int, default=DEFAULT_SUB_SIZE)
@@ -659,6 +660,6 @@ if __name__ == "__main__":
             max_rotation=args.max_rotation,
             centre_sigma=args.centre_sigma,
             n_batch=args.n_batch,
-            use_sparse_operator=not args.no_sparse_operator,
+            use_sparse_operator=args.sparse_operator,
             sub_size=args.sub_size,
         )

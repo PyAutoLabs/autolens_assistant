@@ -157,7 +157,10 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
 
 - GPU OOM (array 414500, joint arms, source_pix[1]): the dense mapping matrix (F150W ~270k sub-pixels x
   1,530 source pixels, 3.1 GiB/eval) x n_batch=20 = ~82 GiB. Fixed by `Imaging.apply_sparse_operator()`
-  in `bands_from` (same log L to 6 decimals; full pipeline now runs in 6.9 GB). `--n_batch` is the next lever.
+  in `bands_from` (same log L to 6 decimals; full pipeline then ran in 6.9 GB). Since 2026-12-15 it is
+  **opt-in** (`--sparse_operator`, user's choice) in all four pipelines; the default is dense again. At
+  `--n_batch=10` dense joint pixelized stages need ~41 GiB (more with mass_bias's 8x8): on OOM pass
+  `--sparse_operator` (via `EXTRA_ARGS` on HPC) or lower `--n_batch`.
 
 - RAL venv history: the Python 3.9 venv broke only on PyAutoArray `delaunay_nn.py:52`
   (`int | None`, ab5cc66d, the sole 3.10+ construct in the 5 repos — checked with an AST scan and

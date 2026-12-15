@@ -998,24 +998,29 @@ sub-pixels x 1,530 source pixels = 3.1 GiB, and with F444W ~4.1 GiB per joint ev
 `n_batch=20` asks for ~82 GiB — more than an 80 GB A100 holds (the RAL jobs failed allocating 75 GiB
 in `source_pix[1]`).
 
-Each band's dataset therefore gets the sparse (w-tilde) operator, `Imaging.apply_sparse_operator()`
-(`PyAutoArray:autoarray/dataset/imaging/dataset.py`). It precomputes the PSF-weighted noise
-products once, and the inversion then builds its curvature matrix from the mapper's sparse triplets
-(about three entries per sub-pixel for a Delaunay mesh) in blocks of source pixels
-(`InversionImagingSparse`, `PyAutoArray:autoarray/inversion/inversion/imaging/sparse.py`), so the
+`--sparse_operator` gives each band's dataset the sparse (w-tilde) operator,
+`Imaging.apply_sparse_operator()` (`PyAutoArray:autoarray/dataset/imaging/dataset.py`). It precomputes
+the PSF-weighted noise products once, and the inversion then builds its curvature matrix from the
+mapper's sparse triplets (about three entries per sub-pixel for a Delaunay mesh) in blocks of source
+pixels (`InversionImagingSparse`, `PyAutoArray:autoarray/inversion/inversion/imaging/sparse.py`), so the
 over-sampling no longer multiplies the memory. It is the same likelihood computed differently: for
 F444W at the true mass with a linear lens-light MGE, the Delaunay / `AdaptSplit` source, 4 / 2
 over-sampling and a band offset + rotation, both formalisms give log L = -3057.503746. Stages without
 a pixelization (`source_lp[1]`) keep the mapping formalism automatically. The operator is applied
 after masking (masking discards it) and survives the later `apply_over_sampling` calls.
-`--no_sparse_operator` turns it off; `--n_batch` lowers the batch if memory is still short.
+
+The operator is **off by default** (the user's choice, 2026-12-15), so every stage uses the dense
+mapping-matrix formalism unless `--sparse_operator` is given. At the default `--n_batch=10` the dense
+joint pixelized stages need roughly 41 GiB (4.1 GiB per evaluation, estimated above), which fits an
+80 GB A100. Finer pixelization over-sampling (the mass-bias script's 8 x 8 on the arcs) or a larger batch
+multiplies that. If a pixelized stage runs out of GPU memory, pass `--sparse_operator` or lower `--n_batch`.
 
 The simulated data are exempt from the real-data inspection gate. For real data, plot every band, check
 for contaminants and set each band's mask from that inspection (`skills/al_prepare_imaging_data.md`).
 """
 
 
-def bands_from(dataset_path: Path, band_names: Sequence[str], use_sparse_operator: bool = True):
+def bands_from(dataset_path: Path, band_names: Sequence[str], use_sparse_operator: bool = False):
     bands, info_list = [], []
 
     for name in band_names:
@@ -1099,7 +1104,7 @@ def run(
     max_rotation: float = 10.0,
     centre_sigma: float = SUBHALO_CENTRE_SIGMA,
     n_batch: int = 20,
-    use_sparse_operator: bool = True,
+    use_sparse_operator: bool = False,
 ) -> dict:
     dataset_path = Path("dataset") / "imaging" / dataset_name / dataset_type
 
@@ -1264,7 +1269,7 @@ __Command Line__
     --fixed_alignment fix every band's offset and rotation to the reference frame instead of fitting them
     --max_offset     half-width of the uniform grid-offset prior, arcsec (default 0.5)
     --max_rotation   half-width of the uniform grid-rotation prior, degrees (default 10.0)
-    --no_sparse_operator  use the dense mapping-matrix inversion (needs far more GPU memory)
+    --sparse_operator  use the sparse (w-tilde) inversion, far less GPU memory (default: dense mapping matrix)
     --n_batch        points per compiled likelihood batch (default 10; lower it to save GPU memory)
     --centre_sigma   width of the Gaussian subhalo-centre prior about the true centre, arcsec (default 1.5)
     --compare        print the table of completed runs and exit
@@ -1278,7 +1283,7 @@ if __name__ == "__main__":
     parser.add_argument("--fixed_alignment", action="store_true")
     parser.add_argument("--max_offset", type=float, default=0.5)
     parser.add_argument("--max_rotation", type=float, default=10.0)
-    parser.add_argument("--no_sparse_operator", action="store_true")
+    parser.add_argument("--sparse_operator", action="store_true")
     parser.add_argument("--centre_sigma", type=float, default=SUBHALO_CENTRE_SIGMA)
     parser.add_argument("--n_batch", type=int, default=10)
     parser.add_argument("--compare", action="store_true")
@@ -1294,7 +1299,7 @@ if __name__ == "__main__":
             free_alignment=not args.fixed_alignment,
             max_offset=args.max_offset,
             max_rotation=args.max_rotation,
-            use_sparse_operator=not args.no_sparse_operator,
+            use_sparse_operator=args.sparse_operator,
             centre_sigma=args.centre_sigma,
             n_batch=args.n_batch,
         )
