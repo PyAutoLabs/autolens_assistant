@@ -32,6 +32,13 @@
 #                  Writes .../<bands>_os4_pix8/mass_bias/mass_bias_summary.json
 #                  (.../<bands>/... with --sub_size=2 --pix_sub_size=4, resuming
 #                  the mock fits).
+#   PIPELINE=parametric  scripts/subhalo_multiband/subhalo_multiband_mock_data_parametric.py
+#                  source_lp[1], mass_parametric[1] (PowerLaw + a free Sersic source
+#                  per band; the no-subhalo baseline) and subhalo[2]_[parametric]
+#                  (the truth-centred subhalo, Sersic sources still free), at 4x4
+#                  light-profile over-sampling (--sub_size). Writes
+#                  .../<bands>_os4/detection_truth_centred_parametric/detection_summary.json
+#                  with 1 and 3 sigma intervals of the lens, subhalo and sources.
 #
 # Both write under output/subhalo_multiband/<dataset>/<dataset_type>/<bands>/ and
 # share the SLaM searches, so an arm run with one pipeline resumes those stages
@@ -53,8 +60,9 @@ case "$PIPELINE" in
     mock) SCRIPT="$PROJECT_DIR/scripts/subhalo_multiband/subhalo_multiband_mock_data_slam.py" ;;
     real) SCRIPT="$PROJECT_DIR/scripts/subhalo_multiband/subhalo_multiband_real_data_slam.py" ;;
     mass_bias) SCRIPT="$PROJECT_DIR/scripts/subhalo_multiband/subhalo_multiband_mass_bias_slam.py" ;;
+    parametric) SCRIPT="$PROJECT_DIR/scripts/subhalo_multiband/subhalo_multiband_mock_data_parametric.py" ;;
     *)
-        echo "PIPELINE must be mock, real or mass_bias, not '$PIPELINE'"
+        echo "PIPELINE must be mock, real, mass_bias or parametric, not '$PIPELINE'"
         exit 1
         ;;
 esac

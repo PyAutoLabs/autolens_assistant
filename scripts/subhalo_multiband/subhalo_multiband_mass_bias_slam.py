@@ -185,6 +185,9 @@ resume an earlier MGE-source `mass_parametric[1]`.
 The search has the same budget as `mass_total[1]` and no `n_like_max`, because the whole point is to
 compare posterior widths: a search stopped early would give the wrong ones. The position penalty is the
 one `mass_total[1]` uses (threshold from `source_lp[1]`, x 2, between 0.2" and 0.8").
+
+The analyses are returned with the result, as `mass_total` returns its own: the parametric subhalo
+pipeline (`subhalo_multiband_mock_data_parametric.py`) refits its subhalo stage on exactly these objects.
 """
 
 
@@ -248,7 +251,7 @@ def mass_parametric(
             )
         )
 
-    return _fit_factor_graph(
+    result = _fit_factor_graph(
         name="mass_parametric[1]",
         model_list=model_list,
         analysis_list=analysis_list,
@@ -256,6 +259,8 @@ def mass_parametric(
         n_live=1000 + 50 * (len(bands) - 1),
         n_batch=n_batch,
     )
+
+    return result, analysis_list
 
 
 """
@@ -429,7 +434,7 @@ def run(
         n_batch=n_batch,
     )
 
-    mass_parametric_result = mass_parametric(
+    mass_parametric_result, _ = mass_parametric(
         settings_search=settings_search_lp,
         bands=bands,
         source_lp_result=source_lp_result,

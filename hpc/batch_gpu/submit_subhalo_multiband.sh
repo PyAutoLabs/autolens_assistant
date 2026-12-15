@@ -54,6 +54,10 @@
 #                   and <bands>_os4_pix8 (pixelized stages); EXTRA_ARGS=
 #                   "--sub_size=2 --pix_sub_size=4" reproduces the mock pipeline
 #                   and resumes its completed fits
+#                   or parametric (subhalo_multiband_mock_data_parametric.py,
+#                   source_lp[1] + mass_parametric[1] (PowerLaw, Sersic sources)
+#                   + truth-centred subhalo[2]_[parametric], 4x4 over-sampling,
+#                   writing to <bands>_os4; it resumes mass_bias's os4 searches)
 #   DATASET_TYPES   space-separated dataset types, used when none are given as
 #                   arguments (default: every subdirectory with a wavebands/ folder)
 #   BAND_SETS       space-separated band sets, the first band of each set being its
@@ -88,8 +92,9 @@ fi
 
 PROJECT_DIR="${PROJECT_DIR:-/mnt/ral/c4072114/PyAuto/autolens_assistant}"
 PIPELINE="${PIPELINE:-mock}"
-if [ "$PIPELINE" != "mock" ] && [ "$PIPELINE" != "real" ] && [ "$PIPELINE" != "mass_bias" ]; then
-    echo "PIPELINE must be mock, real or mass_bias, not '$PIPELINE'"
+if [ "$PIPELINE" != "mock" ] && [ "$PIPELINE" != "real" ] && [ "$PIPELINE" != "mass_bias" ] && \
+    [ "$PIPELINE" != "parametric" ]; then
+    echo "PIPELINE must be mock, real, mass_bias or parametric, not '$PIPELINE'"
     exit 1
 fi
 DATASET_ROOT="$PROJECT_DIR/dataset/imaging/$DATASET"
@@ -178,21 +183,27 @@ for dataset_type in "${DATASET_TYPES[@]}"; do
         done
         reference_dir="$DATASET_ROOT/$dataset_type/wavebands/${set_bands[0]}"
         [ -f "$reference_dir/positions.json" ] || ok=0
-        if [ "$PIPELINE" = "mock" ] && [ $ok -eq 1 ] && \
+        if { [ "$PIPELINE" = "mock" ] || [ "$PIPELINE" = "parametric" ]; } && [ $ok -eq 1 ] && \
             ! grep -q '"subhalo_centre"' "$reference_dir/info.json"; then
             ok=0
         fi
-        # mass_bias reads the true lens mass from the reference band's tracer.json.
+        # mass_bias reads the true lens mass from the reference band's tracer.json;
+        # parametric reads every band's tracer.json (lens and source truth).
         if [ "$PIPELINE" = "mass_bias" ] && [ ! -f "$reference_dir/tracer.json" ]; then
             ok=0
+        fi
+        if [ "$PIPELINE" = "parametric" ]; then
+            for band in "${set_bands[@]}"; do
+                [ -f "$DATASET_ROOT/$dataset_type/wavebands/$band/tracer.json" ] || ok=0
+            done
         fi
 
         if [ $ok -eq 1 ]; then
             echo "$dataset_type $band_set" >> "$LIST_FILE"
         else
             echo "Skipping $dataset_type $band_set: missing data/noise_map/psf/info.json or positions.json" \
-                "(or, for PIPELINE=mock, subhalo_centre in ${set_bands[0]}/info.json;" \
-                "for PIPELINE=mass_bias, ${set_bands[0]}/tracer.json)"
+                "(or, for PIPELINE=mock/parametric, subhalo_centre in ${set_bands[0]}/info.json;" \
+                "for PIPELINE=mass_bias, ${set_bands[0]}/tracer.json; for parametric, every band's tracer.json)"
         fi
     done
 done

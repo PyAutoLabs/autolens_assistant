@@ -1,7 +1,7 @@
 ---
 title: Project state
 type: state
-last_touched: 2026-12-14
+last_touched: 2026-12-15
 ---
 
 # Project state
@@ -88,6 +88,15 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
 
 ## Where we are now
 
+- **Parametric subhalo pipeline (2026-12-15).** `scripts/subhalo_multiband/subhalo_multiband_mock_data_parametric.py`
+  (`PIPELINE=parametric`): `source_lp[1]` -> `mass_parametric[1]` (ePL + free Sersic source per band, the
+  no-subhalo baseline) -> `subhalo[2]_[parametric]` (+ truth-centred NFW, Sersic still free). Stages
+  imported from the mock / mass-bias scripts. 4x4 over-sampling by default (`<bands>_os4`): at the mock's
+  2x2 the true compact source misses the simulator's sampling by chi2 153 (base 10). Summary
+  `detection_truth_centred_parametric/detection_summary.json` with 1/3 sigma intervals of lens, subhalo
+  and sources; `--compare` shows slope / log10 M200 / centre [3 sigma]. Smoke-tested only. Journal:
+  `2026-12-15-parametric-subhalo-pipeline.md`.
+
 - **Mass-slope bias (2026-12-08).** The no_subhalo `mass_total[1]` slopes miss the truth 2.073: the base
   case joint fit gives 2.022 (2.015, 2.032), F444W 2.023, F150W 2.056; caustic-offset joint 1.838.
   Diagnostic pipeline `scripts/subhalo_multiband/subhalo_multiband_mass_bias_slam.py` (`PIPELINE=mass_bias`)
@@ -160,6 +169,9 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
 - `PYAUTO_FAST_PLOTS=1` silently skips saving figures.
 - This laptop (7 GB WSL) cannot run the pixelized stages on full-resolution F150W (~43k pixels): OOM.
   Smoke tests used a 2.4" mask copy (since deleted) and resumes; real runs belong on the GPU nodes.
+- Light-profile over-sampling 2x2 on the arcs (the mock pipeline's `bands_from`) is too coarse for a
+  parametric source: chi2 153 for the compact F150W source, 10 for the base one, against the simulator's
+  8x8. Use 4x4 (chi2 < 1) for parametric fits.
 - `hpc/sync push` copies `scripts/` including `scripts/scratch/`: keep scratch small (test-mode output
   there was 280 MB before cleanup).
 - The venv `activate` files (local and RAL) end the PYTHONPATH block with `:\`, which glues the next
@@ -194,3 +206,4 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
 - `2026-12-08-mass-slope-bias-diagnostic.md` — slope-bias table, noise-free base mock, mass_parametric pipeline.
 - `2026-12-14-base-offset-south-two-band-simulator.md` — offset case with the subhalo at the midpoint of both bands' southern images.
 - `2026-12-14-base-compact-west-two-band-simulator.md` — compact case with the subhalo on the west image (knot peak); image splitting at >= 10^10.5.
+- `2026-12-15-parametric-subhalo-pipeline.md` — parametric (ePL + Sersic) truth-centred subhalo pipeline; 2x2 over-sampling error.
