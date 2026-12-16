@@ -118,9 +118,11 @@ reproducible-science subset; generate the thin assistant layer; refer back for e
   dataset/  (datasets — `dataset/`, NEVER `data/`; workspace convention)
   results/{figures,tables}/.gitkeep             # figures/tables TRACKED
   paper/{figures,tables}/.gitkeep
-  wiki/project/             # memory — copy the four templates + README, then generate
+  wiki/project/             # memory — copy the five templates + README, then generate
                             #   state.md, results_summary.md, profile.md, bibliography.md
                             #   (below). state.md is what a fresh session reads first.
+  wiki/project/findings/    # copy findings/README.md; one file per finding (template
+                            #   _finding_template.md), shown on the results site
   environment.yml  CITATION.cff  .gitignore  .gitattributes
 ```
 
@@ -475,6 +477,8 @@ description) when it does. Empty for now:
 - `wiki/project/_state_template.md` — the head pointer's shape (rewritten each session).
 - `wiki/project/_template.md` — the journal-entry shape (Work / Collaborate reuse it).
 - `wiki/project/_results_summary_template.md` — the Publish phase's `--notes-file` source.
+- `wiki/project/_finding_template.md` and `wiki/project/findings/README.md` — one finding
+  per file; agents draft, only the user confirms.
 - `wiki/core/operations/dataset.md` — dataset layout + `info.json`.
 - `wiki/core/operations/hpc_infrastructure.md` — the `hpc/` batch templates + `sync` CLI.
 - `skills/init-slam.md` — populate `scripts/` with SLaM pipelines.

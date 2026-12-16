@@ -13,12 +13,15 @@ sources:
       - autofit/export/package.py
       - autofit/export/verify.py
       - autofit/export/parity.py
+      - autofit/export/site.py
+      - autofit/export/publish.py
+      - autofit/export/findings.py
     pinned_commit: main
   - project: autolens_assistant
     paths:
       - hpc/sync
     pinned_commit: main
-last_updated: 2026-11-02
+last_updated: 2026-12-10
 ---
 
 # Results libraries
@@ -90,6 +93,34 @@ report z = |a − b| / √(σa² + σb²) and gate only when named.
 errors — two Nautilus runs of the same lens model on the same data differed by a median
 z of 15 in DR1 tests. Measure the scatter between two runs
 (`af.export.scatter_between`) before choosing any parity tolerance.
+
+## The results site
+
+`python -m autofit.export site INDEX_DIR SITE [--library library.yaml] [--findings
+wiki/project/findings]` writes a static site from a results index: project, lens, stage
+and search pages, a contact sheet per stage, and the completeness gaps with their reasons.
+It copies only the PNGs, `model.results`, `samples_summary.json` and the status record, so
+a moved output root never breaks a page, and rebuilds only what changed. With
+`--findings`, the front page is a timeline of the project's findings (agent drafts marked
+as such) and a dated line for each build that saw new results; see
+[`wiki/project/findings/`](../../project/findings/README.md).
+
+`python -m autofit.export publish` updates the index, rebuilds the site and runs an upload
+command in one call, for the end of a batch script; a `kind: publish` stage in a
+campaign file runs it after each modelling stage.
+
+`hpc/sync publish [--local] [root ...]` wraps `publish` for a project: on the cluster by
+default (or on this machine with `--local`) it builds the site of the project's result
+roots with its own index (`.autofit_site/index`), adds the findings when
+`wiki/project/findings/` is there, uploads the build to `<RESULTS_SITE_REMOTE>/<project>/site`
+(a full publish with `rclone sync`, capped at deleting half the build's files, so stale
+pages go but a bad build cannot empty the site; a publish of named roots with `rclone
+copy`, since its build is a subset), adds
+or updates the project's entry in `<RESULTS_SITE_REMOTE>/projects.json` for the landing
+page, and prints the site's address. The remote, title, rclone program and config, and
+local build folder are `RESULTS_*` keys in `hpc/sync.conf`; a failed `projects.json`
+update is only a warning. A campaign's `kind: publish` stage does not touch
+`projects.json`, so run `hpc/sync publish` once per project.
 
 ## On a cluster
 

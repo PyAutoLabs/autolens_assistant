@@ -1,12 +1,12 @@
 {
   "_comment": "API baseline for autolens_assistant - see autoassistant/audit_skill_apis.py and skills/al_audit_skill_apis.md. Regenerate with --write-baseline.",
-  "generated": "2026-11-27",
+  "generated": "2026-12-15",
   "versions": {
-    "autonerves": "2026.11.27.1",
-    "autoarray": "2026.11.27.1",
-    "autofit": "2026.11.27.1",
-    "autogalaxy": "2026.11.27.1",
-    "autolens": "2026.11.27.1"
+    "autonerves": "2026.12.15.1",
+    "autoarray": "2026.12.15.1",
+    "autofit": "2026.12.15.1",
+    "autogalaxy": "2026.12.15.1",
+    "autolens": "2026.12.15.1"
   },
   "api_surface": {
     "autonerves": {
@@ -14,8 +14,8 @@
       "n_symbols": 35
     },
     "autoarray": {
-      "hash": "041749820fc7ccd07065dbc715bb9a3a7e6e826d96755a37dad32242540655e8",
-      "n_symbols": 129
+      "hash": "a688569ef88a19c5001506cf194a83c4667df89930516efda204790a3b616513",
+      "n_symbols": 130
     },
     "autofit": {
       "hash": "a08f9be107fcf906794137f3599edd575f9d5226719305e8a5ce0b9e616c4f61",
@@ -26,8 +26,8 @@
       "n_symbols": 146
     },
     "autolens": {
-      "hash": "e5679516a70a78c22dae8b55f5c0bd5fa4e6c63690df572ee3449e883b121027",
-      "n_symbols": 163
+      "hash": "08490e9b3624528d4e98624d3fd4d7236d75f6bccaea69700e35f8cb08123889",
+      "n_symbols": 164
     },
     "autolens.plot": {
       "hash": "a04f8d9d73783f489792a28a85d81ac5f956e3b32ac1eb096afed64319f1c1aa",

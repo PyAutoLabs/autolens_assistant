@@ -21,7 +21,7 @@ before running anything large.
 
 ## Orient
 
-Six steps, each a small script or one command, each re-runnable:
+Seven steps, each a small script or one command, each re-runnable:
 
 1. **Index** — classify every result on disk (completed, running, interrupted with a
    checkpoint, failed, corrupt, superseded by a later fit of the same search, never
@@ -39,6 +39,9 @@ Six steps, each a small script or one command, each re-runnable:
    provenance README; `verify` before you publish.
 6. **Compare** — a rebuild against the previous release, with run-to-run scatter as
    the yardstick rather than the quoted error bars.
+7. **Publish** — the results site: the library's pages, contact sheets and gaps, with
+   the project's findings, uploaded to the private results site and listed on its
+   landing page (`hpc/sync publish`).
 
 The statistical point to keep in mind for step 6: two runs of the same sampler on the
 same data are not bitwise reproducible, and their medians can differ by much more than
@@ -177,6 +180,72 @@ files changed. `compare` fails on lenses gained, lost or duplicated, on changed
 value column reports its median and maximum z. Calibrate with
 `af.export.scatter_between(run_a, run_b, paths)` on two runs of the same fits before
 choosing a gate. Source: `PyAutoFit:autofit/export/`.
+
+## Branch — publish the results site
+
+Publish when the human wants to *look at* the results rather than ship them: after a
+campaign stage finishes, when a finding is drafted or confirmed, or when someone else
+needs to see where the sample stands. The site is private: it sits behind a login and
+only the people the human has let in can read it.
+
+```bash
+hpc/sync publish                 # build and upload on the cluster, where the results are
+hpc/sync publish output_sed      # only the named result roots
+hpc/sync publish --local         # build and upload from this machine's output roots
+```
+
+The default runs `python -m autofit.export publish` on the cluster over one ssh call,
+for the project's result roots (the same roots `hpc/sync results` and `pull` use). It
+keeps the site's own index in `.autofit_site/index` and the build in
+`.autofit_site/site`, adds `--findings wiki/project/findings` when that folder exists
+there (it first sends this machine's `wiki/project/findings/` to the cluster, mirrored,
+since `push` does not send `wiki/`), and uploads the build to `<remote>/<project>/site`. It then adds or updates the
+project's entry in `<remote>/projects.json`, the list the landing page reads; if only
+that step fails, the publish still counts and a warning says the landing page may not
+list it. It ends by printing the site's address. `--local` does the same on this
+machine, with the index and build under `~/.cache/pyauto_results/<project>/`.
+
+A full publish (no roots named) uploads with `rclone sync` into the project's own
+`<remote>/<project>/site`, so pages a rebuild no longer makes (a renamed object or
+stage, a removed result) are removed from the live site. Two guards keep that safe:
+- It never deletes more than half the build's files, with a floor of 100 (rclone's `--max-delete`). Past that, rclone deletes nothing and publish fails, so a broken build cannot empty the site.
+- It touches nothing outside `<project>/site`, so `projects.json` and other projects are safe.
+
+A publish of named roots (`hpc/sync publish output_sed`) only copies. Its index then
+holds just those roots, so the build is a subset, and a sync would delete the other
+roots' pages. Set `RESULTS_SITE_PRUNE=0` to always copy.
+
+Any upload command you write yourself (a campaign `kind: publish` stage) should use
+`rclone copy`, unless it publishes every root. Never sync at the bucket root.
+
+Set these in `hpc/sync.conf` (all optional; see `hpc/sync.conf.example`):
+
+| Key | Default | What it sets |
+|---|---|---|
+| `RESULTS_SITE_REMOTE` | `r2results:pyauto-results` | rclone remote and bucket |
+| `RESULTS_SITE_TITLE` | `PROJECT_NAME` | the site's title and its landing-page name |
+| `RESULTS_RCLONE` | `rclone` | the rclone program (a full path where it is not on PATH) |
+| `RESULTS_RCLONE_CONFIG` | empty | rclone's config file, exported as `RCLONE_CONFIG` |
+| `RESULTS_SITE_WORKDIR` | `~/.cache/pyauto_results/<project>` | where `--local` builds |
+| `RESULTS_SITE_URL` | the results site's address | printed after a publish |
+| `RESULTS_SITE_PRUNE` | `1` | `0` makes a full publish copy instead of removing stale pages |
+| `RESULTS_SITE_HOOK` | empty | a SiteHook (`package.module:attribute`, imported from the project root) for projects whose folders do not name objects the default way |
+
+On a cluster where rclone is not installed system-wide, set `RESULTS_RCLONE` and
+`RESULTS_RCLONE_CONFIG` to your own copy in `sync.conf`; they are private settings and
+never go in the project's code.
+
+The site names each fit's object from `unique_tag`, as the workspace scripts set it (the lens's name). A project that puts the lens in `path_prefix` and uses `unique_tag` for something else (for example `"slam"`) gets one object for every lens. Write a small `SiteHook` subclass in the project (for example `results_site_hook.py` at the project root, whose `object_of` reads the lens from the output path) and set `RESULTS_SITE_HOOK=results_site_hook:Hook`. Keep it at the project root: a project `scripts/` folder is shadowed by PyAutoFit's own `scripts` package.
+
+The site's timeline shows the project's findings: those the human has confirmed, and
+agent drafts marked "agent draft — not confirmed". Figures a finding names must exist
+where the site is built; publish with `--local` to include laptop-only figures. See [`wiki/project/findings/`](../wiki/project/findings/README.md).
+
+To publish without being asked after every run, add a `kind: publish` stage to the
+campaign file: it runs the same `autofit.export publish` after each modelling stage
+(give it an `rclone copy` upload). It does not update `projects.json`; run
+`hpc/sync publish` once so the landing page lists the project. Source:
+`PyAutoFit:autofit/export/publish.py`, `PyAutoFit:autofit/campaign/spec.py`.
 
 ## Combine
 

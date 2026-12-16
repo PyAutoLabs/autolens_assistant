@@ -251,3 +251,15 @@ Added canonical BibTeX (`Abedi2026`, arXiv:2606.20804) and a claim-support secti
 map-value clump magnifications, critical-curve segmentation and posterior-draw errors,
 verified against the arXiv full text. Linked from the cluster-lensing concept page.
 
+---
+
+## 2026-12-06 — Added the three regime flagship systems
+
+**By:** Claude Code.
+
+Added entity pages for the flagship system of each regime in the three-regime split:
+[[sdss-j1011-0143]] (multi_galaxy), [[cassowary-19]] (group) and [[abell-2744]]
+(cluster). Added canonical BibTeX for `Shu2016J1011`, `Bolton2006J1011`, `Ding2025`,
+`Bergamini2023A2744`, `Bergamini2023GLASS`, `Furtak2023`, `Caminha2016` and `Lotz2017`,
+with metadata checked against the arXiv API and Crossref. Claim-support sections are in
+`sources/specific-lenses.md` and `sources/cluster-lensing.md`.
