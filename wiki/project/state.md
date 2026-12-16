@@ -116,7 +116,11 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
   `output/subhalo_multiband/<dataset>/no_lens_light/<dataset_type>/<bands>/` (user's layout; dataset type
   kept because identifiers ignore the dataset; `_os<N>` only for a non-default `--sub_size`), summary
   `detection_truth_centred_parametric_no_lens_light`. Smoke-tested
-  only (14 / 17 free params single band, 23 / 26 joint). Not yet in the HPC batch scripts. Journal:
+  only (14 / 17 free params single band, 23 / 26 joint). **CPU batch (2026-12-16):**
+  `hpc/batch_cpu/{subhalo_multiband_batch.sh,submit_subhalo_multiband.sh}` run PIPELINE=parametric (default) or
+  no_lens_light on `--partition=ral` (never gpu), 4 CPUs/arm (CPUS_PER_TASK), 32 GB, 100 h, JAX_PLATFORMS=cpu;
+  mock/real/mass_bias stay on the GPU scripts. Dry-run locally with stub sbatch (12 base_base arms) and one
+  test-mode task; not yet run on the cluster (check the ral partition's wall-time limit). Journal:
   `2026-12-16-shared-stages-no-lens-light.md`.
 
 - **Parametric subhalo pipeline (2026-12-15).** `scripts/subhalo_multiband/subhalo_multiband_mock_data_parametric.py`
