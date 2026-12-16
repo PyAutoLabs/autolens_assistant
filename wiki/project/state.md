@@ -112,8 +112,10 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
   name still `subhalo[2]_[parametric]`). Test-mode reruns resumed all 12 old search identifiers (no new
   folders), so existing output still resumes. New `subhalo_multiband_mock_parametric_no_lens_light.py`:
   fits `data_subtracted.fits` (base_base), no lens light, broad priors (user's choice), directly
-  `mass_parametric[1]` (no-subhalo baseline) -> `subhalo[2]_[parametric]`; folder
-  `<bands>_os4_no_lens_light`, summary `detection_truth_centred_parametric_no_lens_light`. Smoke-tested
+  `mass_parametric[1]` (no-subhalo baseline) -> `subhalo[2]_[parametric]`; output
+  `output/subhalo_multiband/<dataset>/no_lens_light/<dataset_type>/<bands>/` (user's layout; dataset type
+  kept because identifiers ignore the dataset; `_os<N>` only for a non-default `--sub_size`), summary
+  `detection_truth_centred_parametric_no_lens_light`. Smoke-tested
   only (14 / 17 free params single band, 23 / 26 joint). Not yet in the HPC batch scripts. Journal:
   `2026-12-16-shared-stages-no-lens-light.md`.
 

@@ -1683,7 +1683,7 @@ from the mock script's `detection_truth_centred`, so summaries never overwrite e
 script's `--compare` reads only its own.
 
 `compare_parametric` reads every summary in one such folder under
-`output/subhalo_multiband/<dataset_name>/` and prints one row per (dataset type, band set, over-sampling):
+`output/subhalo_multiband/<dataset_name>/[<subfolder>/]<dataset_type>/<bands>/` and prints one row per (dataset type, band set, over-sampling):
 the evidence and likelihood increases, then the subhalo search's slope, log10 M_200 and subhalo centre,
 each as median [3 sigma interval]. A `*` marks a truth outside its 3 sigma interval. The `no_subhalo`
 mass column carries no star, since its truth is a placeholder below the prior.
@@ -1774,8 +1774,8 @@ def _interval_cell(row: dict, precision: int, star: bool = True) -> str:
     return cell
 
 
-def compare_parametric(dataset_name: str, detection_folder: str):
-    root = Path(conf.instance.output_path) / "subhalo_multiband" / dataset_name
+def compare_parametric(dataset_name: str, detection_folder: str, subfolder: str = ""):
+    root = Path(conf.instance.output_path) / "subhalo_multiband" / dataset_name / subfolder
 
     rows = []
     for path in sorted(root.glob(f"*/*/{detection_folder}/detection_summary.json")):

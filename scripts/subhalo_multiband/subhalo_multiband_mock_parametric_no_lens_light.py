@@ -27,6 +27,7 @@ __Contents__
 **Data And Noise:** `data_subtracted.fits` and the noise map it keeps.
 **Priors:** Broad priors, because there is no earlier search to chain from.
 **Over-Sampling:** 4 x 4 light-profile over-sampling everywhere by default.
+**Output Folder:** `<dataset>/no_lens_light/<dataset_type>/<bands>/`, and why the dataset type stays.
 **Evidence Bookkeeping:** Why `mass_parametric[1]` is a fair no-subhalo baseline here.
 **Run:** `mass_parametric[1]` -> `subhalo[2]_[parametric]`.
 **Compare:** Tabulates the detection summaries of every completed run.
@@ -62,10 +63,20 @@ As in the parametric script, `--sub_size` (default 4) sets the light-profile sub
 (`bands_with_over_sampling`); the core stays at least 4 x 4. At 4 x 4 the true model's sampling error is
 below sum (D/sigma)^2 = 1 for the n = 1 base source (`scripts/scratch/parametric/over_sampling.py`).
 
-The output folder is `output/subhalo_multiband/<dataset>/<dataset_type>/<bands>[_os<sub_size>]_no_lens_light/`.
-The `_no_lens_light` suffix keeps it apart from the parametric script's folder for the same dataset: the
-search names are the same, and the models differ anyway, but separate folders keep each pipeline's
-searches and summaries together.
+__Output Folder__
+
+The output folder is `output/subhalo_multiband/<dataset>/no_lens_light/<dataset_type>/<bands>/` (the
+user's layout, 2026-12-16), e.g. `base_base/no_lens_light/subhalo_m10.0/base_1_base_2/`. The
+`no_lens_light` level keeps this pipeline's searches and summaries apart from the other scripts', which
+write to `<dataset>/<dataset_type>/...`.
+
+The dataset type stays in the path on purpose. A search's identifier is built from its name, model and
+`unique_tag`, not from the dataset (`PyAutoFit:autofit/non_linear/paths/abstract.py`), and the models of
+`no_subhalo` and every `subhalo_m*` are identical (the centre prior is the same true centre). Without the
+dataset type they would share a folder and silently resume each other's fits.
+
+For the same reason a `--sub_size` other than the default 4 adds `_os<sub_size>` to the band folder
+(e.g. `base_1_base_2_os8`); at the default the folder is the band set alone.
 
 __Evidence Bookkeeping__
 
@@ -102,21 +113,31 @@ from subhalo_multiband_stages import (
     parametric_detection_summary_from,
     subhalo_parametric,
     truth_all_from,
-    unique_tag_from,
 )
 
 
 DATA_FILE = "data_subtracted.fits"
 DETECTION_FOLDER = "detection_truth_centred_parametric_no_lens_light"
 PIPELINE = "parametric_no_lens_light"
+OUTPUT_SUBFOLDER = "no_lens_light"
+
+
+def band_folder_from(band_names: Sequence[str], sub_size: int) -> str:
+    """
+    The band set (e.g. `base_1_base_2`), plus `_os<sub_size>` only when `sub_size` is not the default.
+    """
+    folder = "_".join(band_names)
+    if sub_size != DEFAULT_SUB_SIZE:
+        folder = f"{folder}_os{sub_size}"
+    return folder
 
 
 """
 __Run__
 
 `mass_parametric[1]` -> `subhalo[2]_[parametric]`, for one dataset type and one band set. `path_prefix`
-is `subhalo_multiband/<dataset_name>/<dataset_type>`, as in every multi-band script; `unique_tag` is
-the band set, plus `_os<sub_size>` when `--sub_size` is not 2, plus `_no_lens_light`.
+is `subhalo_multiband/<dataset_name>/no_lens_light/<dataset_type>` and `unique_tag` the band set
+(`band_folder_from`; see __Output Folder__).
 
 The multiple-image positions are read from the reference band's `positions.json` and feed the position
 penalty of both searches (threshold 0.3"), attached to the reference band only (`_positions_list`).
@@ -173,8 +194,8 @@ def run(
     truth = truth_all_from(dataset_path=dataset_path, bands=bands, reference_info=reference_info)
 
     settings_search = af.SettingsSearch(
-        path_prefix=Path("subhalo_multiband") / dataset_name / dataset_type,
-        unique_tag=f"{unique_tag_from(band_names=band_names, sub_size=sub_size)}_no_lens_light",
+        path_prefix=Path("subhalo_multiband") / dataset_name / OUTPUT_SUBFOLDER / dataset_type,
+        unique_tag=band_folder_from(band_names=band_names, sub_size=sub_size),
         info=None,
         session=None,
     )
@@ -226,14 +247,16 @@ def run(
 __Compare__
 
 Prints the table of every `detection_truth_centred_parametric_no_lens_light/detection_summary.json` under
-`output/subhalo_multiband/<dataset_name>/` (`compare_parametric`, documented in
+`output/subhalo_multiband/<dataset_name>/no_lens_light/` (`compare_parametric`, documented in
 `subhalo_multiband_stages.py`): per (dataset type, band set, over-sampling), the evidence and likelihood
 increases and the subhalo search's slope, log10 M_200 and centre with their 3 sigma intervals.
 """
 
 
 def compare(dataset_name: str = "base_base"):
-    compare_parametric(dataset_name=dataset_name, detection_folder=DETECTION_FOLDER)
+    compare_parametric(
+        dataset_name=dataset_name, detection_folder=DETECTION_FOLDER, subfolder=OUTPUT_SUBFOLDER
+    )
 
 
 """
@@ -249,7 +272,8 @@ __Command Line__
                      pixelization, so it changes nothing
     --n_batch        points per compiled likelihood batch (default 10)
     --centre_sigma   width of the Gaussian subhalo-centre prior about the true centre, arcsec (default 1.5)
-    --sub_size       light-profile over-sampling beyond 0.3" (default 4)
+    --sub_size       light-profile over-sampling beyond 0.3" (default 4; another value adds _os<sub_size>
+                     to the band folder)
     --compare        print the table of completed runs and exit
 """
 
