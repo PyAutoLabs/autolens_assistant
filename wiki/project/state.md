@@ -1,7 +1,7 @@
 ---
 title: Project state
 type: state
-last_touched: 2026-12-15
+last_touched: 2026-12-16
 ---
 
 # Project state
@@ -85,6 +85,19 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
   2026-12-08): the data are the noise-free convolved image, and the noise map, PSF and positions are
   byte-identical to the base case's (`add_poisson_noise_to_data=False`, same seeds). It is the noise test
   of the mass-slope bias. Not committed. Journal: `2026-12-08-mass-slope-bias-diagnostic.md`.
+- `dataset/imaging/base_base/{no_subhalo,subhalo_m9.0,subhalo_m9.5,subhalo_m10.0}/` — **single-band,
+  HST-like base case** (`scripts/simulators/base_base.py`, 2026-12-16). Not the two-band series: no
+  `wavebands/` folder, standard single-dataset layout, so the multiband pipelines cannot read it as is.
+  User's parameters: z 0.5/1.0, 0.05" pixels, Gaussian PSF FWHM 0.10", ePL theta_E 1.5" slope 2.08 q 0.80
+  (angle 45, chosen), shear 0.05 (angle 120 chosen: caustic 0.169"-0.377"), source n=1 r_e 0.10" q 0.70
+  (30 deg) at (-0.048", 0.083"), halfway to the caustic, 75% of its flux inside, 4 images. Lens light n=4,
+  aligned, R_e 2.0" (theta_E/R_e 0.75, between SLACS ~0.5 and BELLS), 600 e-/s (F814W AB ~19). Noise:
+  2100 s (one HST orbit, SLACS), sky 0.10 e-/s/pix (ACS IHB F814W average). Source 20.6 e-/s (AB ~22.7)
+  is set in-script for an expected peak arc S/N of 50 (realised 50.4); lens peak S/N 62. Each folder has
+  `data.fits` (with lens light) and `data_subtracted.fits` (minus the true convolved lens light), from the
+  same noisy observation, so they share one `noise_map.fits`. Subhalo on the brightest image,
+  (1.157", 0.787"), arc S/N 50. Signal sum (D/sigma)^2: 10^9 133, 10^9.5 703, 10^10 3,519. Not
+  committed (deterministic, ~5 min). Journal: `2026-12-16-base-base-simulator.md`.
 
 ## Where we are now
 
@@ -196,6 +209,10 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
   reusing its angle across calls silently rotates the profile. Pass a float. (Cost a wrong caustic scan.)
 - For an elliptical lens the arc is not on the tangential critical curve: at q 0.7 the critical curve is
   at 1.62" along -x but the arc ridge is at 1.90". Place subhaloes on the arc's S/N ridge, not the curve.
+- `al.lp.Sersic` `effective_radius` is circularised (eccentric radius sqrt(q x^2 + y^2/q)): the total
+  flux is the circular formula, with no factor of q. Including q mis-sets the flux by 1/q (2026-12-16).
+- `aplt.plot_array(..., lines=critical_curve)` drew base_base's curve ~0.35" off towards the lower left,
+  while the curve's numbers are centred to 0.001". Check overlays numerically before reading them.
 - `af.SearchGridSearch` on a `FactorGraphModel` needs the per-cell graph rebuild in the script
   (`FactorGraphSearchGridSearch`); the workspace `simultaneous.py` grid search fits only one band.
 
@@ -210,3 +227,4 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
 - `2026-12-14-base-offset-south-two-band-simulator.md` — offset case with the subhalo at the midpoint of both bands' southern images.
 - `2026-12-14-base-compact-west-two-band-simulator.md` — compact case with the subhalo on the west image (knot peak); image splitting at >= 10^10.5.
 - `2026-12-15-parametric-subhalo-pipeline.md` — parametric (ePL + Sersic) truth-centred subhalo pipeline; 2x2 over-sampling error.
+- `2026-12-16-base-base-simulator.md` — single-band HST-like base case, with and without lens light; noise and lens-light choices from SLACS/BELLS/ACS IHB.

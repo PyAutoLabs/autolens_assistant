@@ -1,0 +1,658 @@
+"""
+Simulator: Base Base, a Single-Band HST-Like Lens With and Without Lens Light
+=============================================================================
+
+A deliberately plain base case: one band at HST ACS/WFC-like resolution (0.05" pixels, Gaussian
+PSF with FWHM 0.1"), an elliptical power-law (ePL) lens with external shear and a de Vaucouleurs lens
+light, and a smooth exponential (Sersic n = 1) source inside the tangential caustic but not at its
+centre.
+
+Every dataset type is written **twice**, from one noisy observation, to the same folder:
+
+- `data.fits`: the observation, lens light included.
+- `data_subtracted.fits`: the same observation minus the noise-free, PSF-convolved lens light.
+
+The observation is always simulated with the lens light present, so the Poisson noise in both files
+includes the lens's photons, as it would in a real image. `noise_map.fits` is therefore the same for
+both and belongs to both. Subtracting the true lens light afterwards is the idealised version of what
+a lens-light-subtracted real image is.
+
+Dataset types: a no-subhalo control and an NFW subhalo of M_200 = 10^9.0, 10^9.5 and 10^10.0 Msun on
+the brightest lensed image.
+
+Parameter choices and the literature behind them:
+
+| quantity              | value                          | source                                                  |
+|-----------------------|--------------------------------|---------------------------------------------------------|
+| z_lens, z_source      | 0.5, 1.0                       | user                                                    |
+| pixel scale, PSF FWHM | 0.05", 0.10"                   | user (ACS/WFC pixel; F814W-like PSF)                    |
+| exposure time         | 2100 s                         | one HST orbit in F814W, as in SLACS (Bolton et al. 2008)|
+| sky                   | 0.10 e-/s/pixel                | ACS Instrument Handbook, WFC F814W average sky          |
+| ePL                   | theta_E 1.5", slope 2.08, q 0.80 | user                                                  |
+| shear                 | 0.05 at 120 deg                | user (magnitude); angle chosen, see __Mass Model__      |
+| lens light            | n = 4, R_e 2.0", total 600 e-/s | see __Lens Light__                                    |
+| source                | n = 1, r_e 0.10", q 0.70       | user                                                    |
+| source flux           | peak arc S/N 50                | user                                                    |
+
+__Contents__
+
+**Project Paths:** Where the datasets are written.
+**Observation:** Pixel scale, exposure time, sky and noise seed.
+**Grid:** A 0.05" grid with radial over-sampling.
+**PSF:** A Gaussian with FWHM 0.1".
+**Simulator:** One `SimulatorImaging` with Poisson noise from lens, source and sky.
+**Mass Model:** The ePL and external shear, and why the shear angle is 120 degrees.
+**Lens Light:** A de Vaucouleurs Sersic aligned with the mass, and its size and flux.
+**Tangential Caustic:** The caustic, and the check that the source is inside it.
+**Source Light:** The exponential source, and its flux set by a peak arc S/N of 50.
+**Subhalo Position:** The brightest image of the source centre.
+**Dataset Types:** No-subhalo control and M_200 = 10^9.0, 10^9.5, 10^10.0 Msun.
+**Simulate:** Ray-trace, convolve, add noise, write `data.fits` and `data_subtracted.fits`.
+**Subhalo Signal:** Noise-free (subhalo - no subhalo) / noise per mass.
+**Positions:** Multiple-image positions of the source centre.
+"""
+import json
+import numpy as np
+from matplotlib.path import Path as PolygonPath
+from pathlib import Path
+from scipy.special import gamma
+
+import autolens as al
+import autolens.plot as aplt
+
+"""
+__Project Paths__
+
+Datasets are written to `dataset/imaging/base_base/<dataset_type>/`, the standard single-dataset
+layout (`data.fits`, `noise_map.fits`, `psf.fits`, `info.json`, `tracer.json`, `positions.json`), plus
+`data_subtracted.fits`.
+"""
+project_root = Path(__file__).resolve().parents[2]
+dataset_root = project_root / "dataset" / "imaging"
+
+dataset_name = "base_base"
+
+redshift_lens = 0.5
+redshift_source = 1.0
+
+"""
+__Observation__
+
+*Exposure time.* 2100 s, one HST orbit. SLACS took one orbit of ACS/WFC F814W imaging per candidate
+(Bolton et al. 2008, arXiv:0805.1931), about 2100-2200 s after overheads (e.g. 2128 s for
+SDSS J1430+4105; Eichner et al. 2013, arXiv:1209.2140).
+
+*Sky.* 0.10 e-/s per 0.05" pixel. This is the ACS Instrument Handbook's average sky rate for WFC F814W
+(average zodiacal light and earthshine, ~0.104 e-/s/pixel; ACS IHB chapter 9). ACS ISR 2012-04 and
+2022-01 find measured skies slightly below the ETC's predictions, so 0.10 is a typical value, not a
+best case.
+
+The noise seed is fixed, so all dataset types share the same noise realisation: differences between
+dataset types are due to the subhalo alone.
+"""
+pixel_scales = 0.05
+shape_native = (201, 201)
+
+exposure_time = 2100.0
+background_sky_level = 0.10
+noise_seed = 1
+
+mask_radius = 3.0
+
+"""
+__Grid__
+
+A 201 x 201 grid (~10" x 10") with its central pixel at (0.0, 0.0). The lens core uses a 32 x 32
+sub-grid (the de Vaucouleurs cusp) and everything beyond 0.3" uses 8 x 8 (0.006" sub-pixels), as in the
+JWST two-band simulators. 8 x 8 is converged there for n = 1 sources down to r_e 0.04"
+(`scripts/scratch/caustic_offset/converge_flux.py`).
+"""
+grid = al.Grid2D.uniform(shape_native=shape_native, pixel_scales=pixel_scales)
+
+over_sample_size = al.util.over_sample.over_sample_size_via_radial_bins_from(
+    grid=grid,
+    sub_size_list=[32, 8, 8],
+    radial_list=[0.3, 0.6],
+    centre_list=[(0.0, 0.0)],
+)
+
+grid = grid.apply_over_sampling(over_sample_size=over_sample_size)
+
+"""
+__PSF__
+
+A circular Gaussian with FWHM = 0.10", i.e. sigma = 0.0425" (0.85 pixels), on a 21 x 21 kernel
+normalised to unit sum (`al.Convolver.from_gaussian`, `PyAutoArray:autoarray/operators/convolver.py`).
+"""
+psf_fwhm = 0.10
+psf_sigma = psf_fwhm / (2.0 * np.sqrt(2.0 * np.log(2.0)))
+
+psf = al.Convolver.from_gaussian(
+    shape_native=(21, 21),
+    pixel_scales=pixel_scales,
+    sigma=psf_sigma,
+    normalize=True,
+)
+
+"""
+__Simulator__
+
+`al.SimulatorImaging` (`PyAutoLens:autolens/imaging/simulator.py`), with Poisson noise from source,
+lens and sky.
+"""
+simulator = al.SimulatorImaging(
+    exposure_time=exposure_time,
+    psf=psf,
+    background_sky_level=background_sky_level,
+    add_poisson_noise_to_data=True,
+    noise_seed=noise_seed,
+)
+
+"""
+__Mass Model__
+
+An elliptical power law with Einstein radius 1.5", slope 2.08 and axis ratio 0.80 at position angle
+45 degrees, plus an external shear of magnitude 0.05.
+
+*The shear angle.* With the mass fixed, the shear angle sets how the two quadrupoles combine. At this
+mass angle they cancel at a shear angle of 45 degrees and add at 135 degrees
+(`scripts/scratch/base_base/caustic_scan.py`):
+
+| shear angle | caustic, distance from centre |
+|-------------|-------------------------------|
+| 45 deg      | 0.030" - 0.066"               |
+| 0 / 90 deg  | 0.123" - 0.271"               |
+| 120 deg     | 0.169" - 0.377"               |
+| 135 deg     | 0.177" - 0.392"               |
+
+120 degrees, 15 degrees off the fully adding orientation, gives a caustic large enough for an
+r_e = 0.10" source to sit mostly inside it. It also leaves shear and mass not exactly aligned, as in
+real lenses, which keeps the two separable in a fit.
+
+`mass_angle` is a Python float on purpose: `al.convert.ell_comps_from` converts a NumPy-array `angle`
+to radians in place (`PyAutoGalaxy:autogalaxy/convert.py`).
+"""
+mass_axis_ratio = 0.80
+mass_angle = 45.0
+mass_ell_comps = al.convert.ell_comps_from(axis_ratio=mass_axis_ratio, angle=mass_angle)
+
+mass = al.mp.PowerLaw(
+    centre=(0.0, 0.0),
+    einstein_radius=1.5,
+    ell_comps=mass_ell_comps,
+    slope=2.08,
+)
+
+shear_magnitude = 0.05
+shear_angle = 120.0
+gamma_1, gamma_2 = al.convert.shear_gamma_1_2_from(magnitude=shear_magnitude, angle=shear_angle)
+
+shear = al.mp.ExternalShear(gamma_1=gamma_1, gamma_2=gamma_2)
+
+"""
+__Lens Light__
+
+One `al.lp.Sersic` with n = 4 (de Vaucouleurs), at the mass centre with the mass's ellipticity (axis
+ratio 0.80 at 45 degrees).
+
+*Sersic normalisation.* PyAutoGalaxy evaluates the Sersic on the eccentric radius
+sqrt(q x'^2 + y'^2 / q) (`PyAutoGalaxy:autogalaxy/profiles/geometry_profiles.py`), so
+`effective_radius` is the circularised (intermediate-axis) half-light radius. The total flux is then
+the circular formula 2 pi n I_e R_e^2 e^b b^(-2n) Gamma(2n), with no factor of q (checked numerically
+in `scripts/scratch/base_base/source_scan.py`). The same holds for the source. SLACS also quotes
+intermediate-axis radii (Bolton et al. 2008).
+
+*Effective radius: 2.0".* The SLACS lenses' Einstein radii are typically ~R_e/2 (Koopmans et al.
+2006, arXiv:astro-ph/0601628; Bolton et al. 2008). At z ~ 0.5 the BELLS lenses have larger
+theta_E / R_e (Brownstein et al. 2012, arXiv:1112.3683), because lenses further away have smaller
+apparent sizes. R_e = 2.0" gives theta_E / R_e = 0.75, between the two samples, and ~12 kpc at
+z = 0.5. That is large but appropriate for a lens this massive: theta_E = 1.5" with z_s = 1.0 implies
+an SIS velocity dispersion of ~350 km/s.
+
+*Total flux: 600 e-/s.* With the ACS/WFC F814W AB zero point of ~25.94 (STScI ACS zero points), this is
+F814W(AB) ~ 19.0. That is the bright end of the BOSS CMASS sample (17.5 < i < 19.9) from which BELLS
+lenses at z ~ 0.5 were selected (Brownstein et al. 2012).
+"""
+lens_light_effective_radius = 2.0
+lens_light_sersic_index = 4.0
+lens_light_total_flux = 600.0
+
+
+def sersic_intensity_for_total_flux(total_flux, sersic_index, effective_radius):
+    """
+    The `intensity` (e- / s per pixel at the effective radius) of an `al.lp.Sersic` with this total flux
+    (e-/s). Circular formula, valid for any axis ratio because `effective_radius` is circularised.
+    """
+    sersic_constant = al.lp.Sersic(
+        sersic_index=sersic_index, effective_radius=effective_radius
+    ).sersic_constant
+    unit_flux_per_arcsec2 = (
+        2.0
+        * np.pi
+        * sersic_index
+        * effective_radius**2
+        * np.exp(sersic_constant)
+        * sersic_constant ** (-2.0 * sersic_index)
+        * gamma(2.0 * sersic_index)
+    )
+    return total_flux * pixel_scales**2 / unit_flux_per_arcsec2
+
+
+lens_light = al.lp.Sersic(
+    centre=(0.0, 0.0),
+    ell_comps=mass_ell_comps,
+    intensity=sersic_intensity_for_total_flux(
+        total_flux=lens_light_total_flux,
+        sersic_index=lens_light_sersic_index,
+        effective_radius=lens_light_effective_radius,
+    ),
+    effective_radius=lens_light_effective_radius,
+    sersic_index=lens_light_sersic_index,
+)
+
+
+def lens_galaxy_from(subhalo_mass):
+    return al.Galaxy(
+        redshift=redshift_lens,
+        bulge=lens_light,
+        mass=mass,
+        subhalo=al.mp.NFWMCRLudlowSph(
+            centre=subhalo_centre,
+            mass_at_200=subhalo_mass,
+            redshift_object=redshift_lens,
+            redshift_source=redshift_source,
+        ),
+        shear=shear,
+    )
+
+
+"""
+__Tangential Caustic__
+
+The tangential critical curve and caustic of the smooth mass model, from `al.LensCalc`
+(`PyAutoGalaxy:autogalaxy/operate/lens_calc.py`) on a 0.005" evaluation grid.
+
+The source centre is (-0.048", 0.083"): along polar angle -30 degrees, halfway (0.095") to the caustic,
+which lies 0.191" from the lens centre in that direction. That is inside the caustic but not at its
+centre, and away from both cusps and folds. It is imaged four times. The block below checks it is
+inside the caustic, so editing the mass model or the centre cannot silently move it out.
+"""
+smooth_tracer = al.Tracer(
+    galaxies=[
+        al.Galaxy(redshift=redshift_lens, mass=mass, shear=shear),
+        al.Galaxy(redshift=redshift_source),
+    ]
+)
+
+lens_calc = al.LensCalc.from_tracer(tracer=smooth_tracer)
+
+tangential_caustic_list = lens_calc.tangential_caustic_list_from(grid=grid, pixel_scale=0.005)
+tangential_critical_curve_list = lens_calc.tangential_critical_curve_list_from(
+    grid=grid, pixel_scale=0.005
+)
+
+tangential_caustic = np.asarray(tangential_caustic_list[0])
+
+source_centre = (-0.048, 0.083)
+
+if not PolygonPath(tangential_caustic).contains_point(source_centre):
+    raise ValueError(f"Source centre {source_centre} is not inside the tangential caustic.")
+
+caustic_radius = np.hypot(tangential_caustic[:, 0], tangential_caustic[:, 1])
+print(
+    f"Tangential caustic {caustic_radius.min():.3f}\" - {caustic_radius.max():.3f}\" from the lens centre."
+)
+
+"""
+__Source Light__
+
+One `al.lp.Sersic` with n = 1 (exponential), r_e = 0.10" (circularised; ~0.8 kpc at z = 1) and axis
+ratio 0.70 at 30 degrees. 75% of its flux falls inside the caustic
+(`scripts/scratch/base_base/source_scan.py`).
+
+*Flux.* Set so that the brightest pixel of the lensed source has an expected S/N of 50, where the noise
+includes the source, lens light and sky photons:
+
+    S/N = F a t / sqrt((F a + L + B) t),
+
+with `a` the PSF-convolved lensed image of a unit-flux source, `L` the convolved lens light and `B` the
+sky (all e-/s per pixel). S/N rises monotonically with F, so a bisection finds it. The flux is rounded to
+0.1 e-/s, so the realised peak is within ~0.1 of 50 before noise.
+
+*Is a peak S/N of 50 reasonable?* For this set-up it needs 20.6 e-/s, F814W(AB) ~22.7: a bright but
+ordinary z = 1 star-forming galaxy, imaged in one HST orbit. Many SLACS arcs are fainter, with
+per-pixel peaks of order 10-30 in one orbit. 50 is the upper end, typical of the bright, extended arcs
+that subhalo searches favour. This is a judgement from those samples, not measured from a catalogue.
+"""
+source_profile = dict(
+    centre=source_centre,
+    ell_comps=al.convert.ell_comps_from(axis_ratio=0.70, angle=30.0),
+    effective_radius=0.10,
+    sersic_index=1.0,
+)
+
+target_peak_signal_to_noise = 50.0
+
+
+def convolved_image_from(obj):
+    """
+    Noise-free, PSF-convolved image of a galaxy or tracer, trimmed back to the grid's shape.
+    """
+    image = obj.padded_image_2d_from(grid=grid, psf_shape_2d=psf.kernel.shape_native)
+    image = psf.convolved_image_from(image=image, blurring_image=None)
+    return image.trimmed_after_convolution_from(kernel_shape=psf.kernel.shape_native)
+
+
+def source_galaxy_from(total_flux):
+    return al.Galaxy(
+        redshift=redshift_source,
+        bulge=al.lp.Sersic(
+            intensity=sersic_intensity_for_total_flux(
+                total_flux=total_flux,
+                sersic_index=source_profile["sersic_index"],
+                effective_radius=source_profile["effective_radius"],
+            ),
+            **source_profile,
+        ),
+    )
+
+
+lens_light_image = convolved_image_from(
+    obj=al.Galaxy(redshift=redshift_lens, bulge=lens_light)
+).native.array
+
+unit_arc_image = convolved_image_from(
+    obj=al.Tracer(
+        galaxies=[
+            al.Galaxy(redshift=redshift_lens, mass=mass, shear=shear),
+            source_galaxy_from(total_flux=1.0),
+        ]
+    )
+).native.array
+
+
+def expected_signal_to_noise_from(arc_image):
+    return (arc_image * exposure_time) / np.sqrt(
+        (arc_image + lens_light_image + background_sky_level) * exposure_time
+    )
+
+
+flux_low, flux_high = 0.1, 1.0e5
+for _ in range(100):
+    flux_mid = np.sqrt(flux_low * flux_high)
+    if expected_signal_to_noise_from(flux_mid * unit_arc_image).max() < target_peak_signal_to_noise:
+        flux_low = flux_mid
+    else:
+        flux_high = flux_mid
+
+source_total_flux = round(float(flux_mid), 1)
+expected_arc_signal_to_noise = expected_signal_to_noise_from(source_total_flux * unit_arc_image)
+
+print(
+    f"Source total flux {source_total_flux} e-/s (F814W AB ~{25.94 - 2.5 * np.log10(source_total_flux):.1f}): "
+    f"expected peak arc S/N {expected_arc_signal_to_noise.max():.1f}; lens peak S/N "
+    f"{np.max(lens_light_image * exposure_time / np.sqrt((lens_light_image + background_sky_level) * exposure_time)):.1f}"
+)
+
+"""
+__Subhalo Position__
+
+The subhalo sits on the brightest lensed image of the source centre: the image of the smooth tracer
+(solved with `al.PointSolver`, `PyAutoLens:autolens/point/solver/point_solver.py`) whose pixel has the
+highest expected arc S/N, rounded to 0.001". All four images have arc S/N 46-50, so the choice matters
+little; taking the brightest puts the subhalo where the data constrain it best.
+"""
+solver = al.PointSolver.for_grid(
+    grid=grid, pixel_scale_precision=0.001, magnification_threshold=0.1
+)
+
+smooth_image_positions = solver.solve(
+    tracer=smooth_tracer, source_plane_coordinate=source_centre
+)
+smooth_image_positions = np.asarray(smooth_image_positions.array)
+smooth_image_positions = smooth_image_positions[
+    np.all(np.isfinite(smooth_image_positions), axis=1)
+]
+
+image_signal_to_noise = [
+    expected_arc_signal_to_noise[
+        grid.mask.geometry.pixel_coordinates_2d_from(scaled_coordinates_2d=tuple(position))
+    ]
+    for position in smooth_image_positions
+]
+
+for position, signal_to_noise in zip(smooth_image_positions, image_signal_to_noise):
+    print(f"Image ({position[0]:+.3f}, {position[1]:+.3f}): arc S/N {signal_to_noise:.1f}")
+
+brightest_image = smooth_image_positions[int(np.argmax(image_signal_to_noise))]
+subhalo_centre = (round(float(brightest_image[0]), 3), round(float(brightest_image[1]), 3))
+
+print(f"Subhalo centre {subhalo_centre}")
+
+"""
+__Dataset Types__
+
+A no-subhalo control (subhalo mass 1e-8 Msun, following the other simulators) and three subhalo masses,
+M_200 = 10^9.0, 10^9.5 and 10^10.0 Msun. Dataset type names carry log10(M_200), e.g. `subhalo_m9.5`.
+"""
+log10_mass_list = [9.0, 9.5, 10.0]
+
+dataset_type_dict = {"no_subhalo": 1.0e-8}
+dataset_type_dict.update(
+    {f"subhalo_m{log10_mass:.1f}": 10.0**log10_mass for log10_mass in log10_mass_list}
+)
+
+"""
+__Simulate__
+
+For each dataset type: build the tracer, simulate one noisy observation with the lens light, and write
+
+- `data.fits`, `noise_map.fits`, `psf.fits`: the observation (`aplt.fits_imaging`);
+- `data_subtracted.fits`: `data.fits` minus the noise-free, PSF-convolved lens light, computed with the
+  same grid and over-sampling as the simulation, so only noise remains where the lens light was;
+- `tracer.json`, `info.json`;
+- plots: the dataset, the lens-subtracted data, and the source plane with the caustic.
+
+`noise_map.fits` is the noise of the observation and applies to both data files.
+"""
+source_galaxy = source_galaxy_from(total_flux=source_total_flux)
+
+source_plane_grid = al.Grid2D.uniform(
+    shape_native=(300, 300), pixel_scales=0.003, origin=(0.0, 0.0), over_sample_size=1
+)
+
+tracer_dict = {}
+
+for dataset_type, subhalo_mass in dataset_type_dict.items():
+
+    dataset_path = dataset_root / dataset_name / dataset_type
+    dataset_path.mkdir(parents=True, exist_ok=True)
+
+    lens_galaxy = lens_galaxy_from(subhalo_mass=subhalo_mass)
+
+    tracer = al.Tracer(galaxies=[lens_galaxy, source_galaxy])
+    tracer_dict[dataset_type] = tracer
+
+    aplt.plot_array(
+        array=source_galaxy.image_2d_from(grid=source_plane_grid),
+        title="Source Plane (inside caustic)",
+        output_path=dataset_path,
+        output_filename="source_plane",
+        output_format="png",
+        lines=tangential_caustic_list,
+    )
+
+    dataset = simulator.via_tracer_from(tracer=tracer, grid=grid)
+
+    aplt.subplot_imaging_dataset(
+        dataset=dataset,
+        output_path=dataset_path,
+        output_filename="subplot_dataset",
+        output_format="png",
+    )
+
+    aplt.fits_imaging(
+        dataset=dataset,
+        data_path=dataset_path / "data.fits",
+        psf_path=dataset_path / "psf.fits",
+        noise_map_path=dataset_path / "noise_map.fits",
+        overwrite=True,
+    )
+
+    lens_light_model = convolved_image_from(
+        obj=al.Galaxy(redshift=redshift_lens, bulge=lens_light)
+    )
+    data_subtracted = dataset.data - lens_light_model
+
+    al.output_to_fits(
+        values=data_subtracted.native_for_fits,
+        file_path=dataset_path / "data_subtracted.fits",
+        overwrite=True,
+    )
+    aplt.plot_array(
+        array=data_subtracted,
+        title=f"{dataset_type} data, lens light subtracted",
+        output_path=dataset_path,
+        output_filename="data_subtracted",
+        output_format="png",
+    )
+
+    al.output_to_json(obj=tracer, file_path=dataset_path / "tracer.json")
+
+    with open(dataset_path / "info.json", "w") as f:
+        json.dump(
+            {
+                "pixel_scale": pixel_scales,
+                "mask_radius": mask_radius,
+                "redshift_lens": redshift_lens,
+                "redshift_source": redshift_source,
+                "exposure_time": exposure_time,
+                "background_sky_level": background_sky_level,
+                "psf_fwhm": psf_fwhm,
+                "data_files": {
+                    "data.fits": "observation with lens light",
+                    "data_subtracted.fits": "data.fits minus the true PSF-convolved lens light",
+                    "noise_map.fits": "noise of the observation (lens + source + sky Poisson); applies to both",
+                },
+                "mass_einstein_radius": mass.einstein_radius,
+                "mass_slope": mass.slope,
+                "mass_axis_ratio": mass_axis_ratio,
+                "mass_angle": mass_angle,
+                "shear_magnitude": shear_magnitude,
+                "shear_angle": shear_angle,
+                "lens_light_sersic_index": lens_light_sersic_index,
+                "lens_light_effective_radius": lens_light_effective_radius,
+                "lens_light_total_flux": lens_light_total_flux,
+                "source_centre": list(source_centre),
+                "source_caustic_position": "inside",
+                "source_sersic_index": source_profile["sersic_index"],
+                "source_effective_radius": source_profile["effective_radius"],
+                "source_total_flux": source_total_flux,
+                "target_peak_signal_to_noise": target_peak_signal_to_noise,
+                "subhalo_mass_at_200": subhalo_mass,
+                "subhalo_centre": list(subhalo_centre),
+                "subhalo_placement": "brightest lensed image of the source centre",
+            },
+            f,
+            indent=4,
+        )
+
+    source_signal_to_noise = (data_subtracted / dataset.noise_map).native.array
+    print(
+        f"{dataset_type}: peak arc S/N per pixel (data_subtracted / noise) = "
+        f"{np.max(source_signal_to_noise):.1f}, pixels with S/N > 3 = "
+        f"{np.sum(source_signal_to_noise > 3.0)}"
+    )
+    print(f"Simulated {dataset_path.resolve()}")
+
+"""
+The lens-subtracted noise-free arc of the no-subhalo tracer with the critical curve and the subhalo
+position marked, and the arc S/N at the subhalo position, to confirm the subhalo sits on the arc.
+"""
+no_subhalo_path = dataset_root / dataset_name / "no_subhalo"
+
+arc_image = source_total_flux * al.Array2D.no_mask(
+    values=unit_arc_image, pixel_scales=pixel_scales
+)
+aplt.plot_array(
+    array=arc_image,
+    title="No-subhalo arc (noise free) + critical curve + subhalo",
+    output_path=no_subhalo_path,
+    output_filename="arc_critical_curve",
+    output_format="png",
+    lines=tangential_critical_curve_list,
+    positions=[al.Grid2DIrregular(values=[subhalo_centre])],
+)
+
+subhalo_pixel = grid.mask.geometry.pixel_coordinates_2d_from(scaled_coordinates_2d=subhalo_centre)
+print(
+    f"Expected arc S/N at the subhalo position {subhalo_centre}: "
+    f"{expected_arc_signal_to_noise[subhalo_pixel]:.1f} (peak {expected_arc_signal_to_noise.max():.1f})"
+)
+
+"""
+__Subhalo Signal__
+
+For every subhalo mass, the noise-free, PSF-convolved difference between the subhalo and no-subhalo
+images, divided by the noise-map. `sum (D/sigma)^2` is the chi-squared a model with the true source and
+the smooth mass would leave: an upper bound on the detection signal, since a refit macro model and
+source absorb part of it.
+"""
+no_subhalo_image = convolved_image_from(obj=tracer_dict["no_subhalo"])
+
+print(f"\n{'dataset_type':<15} {'max |D|/sigma':>14} {'sum (D/sigma)^2':>16}")
+
+for dataset_type in dataset_type_dict:
+
+    if dataset_type == "no_subhalo":
+        continue
+
+    dataset_path = dataset_root / dataset_name / dataset_type
+
+    noise_map = al.Array2D.from_fits(
+        file_path=dataset_path / "noise_map.fits", pixel_scales=pixel_scales
+    )
+
+    signal = al.Array2D.no_mask(
+        values=(
+            convolved_image_from(obj=tracer_dict[dataset_type]).native.array
+            - no_subhalo_image.native.array
+        )
+        / noise_map.native.array,
+        pixel_scales=pixel_scales,
+    )
+
+    aplt.plot_array(
+        array=signal,
+        title=f"{dataset_type} (subhalo - no subhalo) / noise",
+        output_path=dataset_path,
+        output_filename="subhalo_signal",
+        output_format="png",
+        symmetric=True,
+    )
+
+    print(
+        f"{dataset_type:<15} {np.max(np.abs(signal.native.array)):>14.2f} "
+        f"{np.sum(signal.native.array ** 2):>16.1f}"
+    )
+
+"""
+__Positions__
+
+The multiple-image positions of the source centre in each dataset type's tracer (`al.PointSolver`), for
+the positions likelihood in the early parametric stages of a fit.
+"""
+for dataset_type in dataset_type_dict:
+
+    positions = solver.solve(
+        tracer=tracer_dict[dataset_type],
+        source_plane_coordinate=source_centre,
+    )
+    positions = positions[np.all(np.isfinite(positions.array), axis=1)]
+
+    print(f"{dataset_type} positions: {positions}")
+
+    al.output_to_json(
+        file_path=dataset_root / dataset_name / dataset_type / "positions.json",
+        obj=positions,
+    )
