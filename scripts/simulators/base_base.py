@@ -1,13 +1,16 @@
 """
-Simulator: Base Base, a Single-Band HST-Like Lens With and Without Lens Light
-=============================================================================
+Simulator: Base Base, a Two-Band HST-Like Lens With and Without Lens Light
+==========================================================================
 
-A deliberately plain base case: one band at HST ACS/WFC-like resolution (0.05" pixels, Gaussian
-PSF with FWHM 0.1"), an elliptical power-law (ePL) lens with external shear and a de Vaucouleurs lens
-light, and a smooth exponential (Sersic n = 1) source inside the tangential caustic but not at its
-centre.
+A deliberately plain base case at HST ACS/WFC-like resolution (0.05" pixels, Gaussian PSF with FWHM
+0.1"): an elliptical power-law (ePL) lens with external shear and a de Vaucouleurs lens light, and a
+smooth exponential (Sersic n = 1) source inside the tangential caustic but not at its centre.
 
-Every dataset type is written **twice**, from one noisy observation, to the same folder:
+There are two wavebands, `base_1` and `base_2`. They are **identical** (same lens, source, PSF, sky
+and exposure time); only the noise realisation differs (seeds 1 and 2, as for independent detectors).
+Later cases can change one band at a time and compare against this base.
+
+Every dataset type and band is written **twice**, from one noisy observation, to the same folder:
 
 - `data.fits`: the observation, lens light included.
 - `data_subtracted.fits`: the same observation minus the noise-free, PSF-convolved lens light.
@@ -37,10 +40,10 @@ Parameter choices and the literature behind them:
 __Contents__
 
 **Project Paths:** Where the datasets are written.
-**Observation:** Pixel scale, exposure time, sky and noise seed.
+**Observation:** Pixel scale, exposure time, sky, and the two wavebands' noise seeds.
 **Grid:** A 0.05" grid with radial over-sampling.
 **PSF:** A Gaussian with FWHM 0.1".
-**Simulator:** One `SimulatorImaging` with Poisson noise from lens, source and sky.
+**Simulators:** One `SimulatorImaging` per band, differing only in noise seed.
 **Mass Model:** The ePL and external shear, and why the shear angle is 120 degrees.
 **Lens Light:** A de Vaucouleurs Sersic aligned with the mass, and its size and flux.
 **Tangential Caustic:** The caustic, and the check that the source is inside it.
@@ -48,7 +51,7 @@ __Contents__
 **Subhalo Position:** The brightest image of the source centre.
 **Dataset Types:** No-subhalo control and M_200 = 10^9.0, 10^9.5, 10^10.0 Msun.
 **Simulate:** Ray-trace, convolve, add noise, write `data.fits` and `data_subtracted.fits`.
-**Subhalo Signal:** Noise-free (subhalo - no subhalo) / noise per mass.
+**Subhalo Signal:** Noise-free (subhalo - no subhalo) / noise per mass and band.
 **Positions:** Multiple-image positions of the source centre.
 """
 import json
@@ -63,9 +66,9 @@ import autolens.plot as aplt
 """
 __Project Paths__
 
-Datasets are written to `dataset/imaging/base_base/<dataset_type>/`, the standard single-dataset
-layout (`data.fits`, `noise_map.fits`, `psf.fits`, `info.json`, `tracer.json`, `positions.json`), plus
-`data_subtracted.fits`.
+Datasets are written to `dataset/imaging/base_base/<dataset_type>/wavebands/<band>/`, the layout read
+by `scripts/subhalo_multiband/` and the HPC submit script. Each band folder has `data.fits`,
+`data_subtracted.fits`, `noise_map.fits`, `psf.fits`, `info.json`, `tracer.json` and `positions.json`.
 """
 project_root = Path(__file__).resolve().parents[2]
 dataset_root = project_root / "dataset" / "imaging"
@@ -87,15 +90,19 @@ SDSS J1430+4105; Eichner et al. 2013, arXiv:1209.2140).
 2022-01 find measured skies slightly below the ETC's predictions, so 0.10 is a typical value, not a
 best case.
 
-The noise seed is fixed, so all dataset types share the same noise realisation: differences between
-dataset types are due to the subhalo alone.
+*Wavebands.* `base_1` and `base_2` differ only in `noise_seed`. Each band's seed is fixed, so all
+dataset types of a band share the same noise realisation: differences between dataset types are due to
+the subhalo alone.
 """
 pixel_scales = 0.05
 shape_native = (201, 201)
 
 exposure_time = 2100.0
 background_sky_level = 0.10
-noise_seed = 1
+waveband_dict = {
+    "base_1": {"noise_seed": 1},
+    "base_2": {"noise_seed": 2},
+}
 
 mask_radius = 3.0
 
@@ -135,18 +142,21 @@ psf = al.Convolver.from_gaussian(
 )
 
 """
-__Simulator__
+__Simulators__
 
-`al.SimulatorImaging` (`PyAutoLens:autolens/imaging/simulator.py`), with Poisson noise from source,
-lens and sky.
+One `al.SimulatorImaging` per band (`PyAutoLens:autolens/imaging/simulator.py`), with Poisson noise from
+source, lens and sky. They differ only in `noise_seed`.
 """
-simulator = al.SimulatorImaging(
-    exposure_time=exposure_time,
-    psf=psf,
-    background_sky_level=background_sky_level,
-    add_poisson_noise_to_data=True,
-    noise_seed=noise_seed,
-)
+simulator_dict = {
+    waveband: al.SimulatorImaging(
+        exposure_time=exposure_time,
+        psf=psf,
+        background_sky_level=background_sky_level,
+        add_poisson_noise_to_data=True,
+        noise_seed=props["noise_seed"],
+    )
+    for waveband, props in waveband_dict.items()
+}
 
 """
 __Mass Model__
@@ -445,7 +455,8 @@ dataset_type_dict.update(
 """
 __Simulate__
 
-For each dataset type: build the tracer, simulate one noisy observation with the lens light, and write
+For each dataset type and band: build the tracer, simulate one noisy observation with the lens light,
+and write
 
 - `data.fits`, `noise_map.fits`, `psf.fits`: the observation (`aplt.fits_imaging`);
 - `data_subtracted.fits`: `data.fits` minus the noise-free, PSF-convolved lens light, computed with the
@@ -453,9 +464,12 @@ For each dataset type: build the tracer, simulate one noisy observation with the
 - `tracer.json`, `info.json`;
 - plots: the dataset, the lens-subtracted data, and the source plane with the caustic.
 
-`noise_map.fits` is the noise of the observation and applies to both data files.
+`noise_map.fits` is the noise of the observation and applies to both data files. The two bands share
+the tracer, so `tracer_dict` is keyed by dataset type alone.
 """
 source_galaxy = source_galaxy_from(total_flux=source_total_flux)
+
+lens_light_model = convolved_image_from(obj=al.Galaxy(redshift=redshift_lens, bulge=lens_light))
 
 source_plane_grid = al.Grid2D.uniform(
     shape_native=(300, 300), pixel_scales=0.003, origin=(0.0, 0.0), over_sample_size=1
@@ -465,105 +479,116 @@ tracer_dict = {}
 
 for dataset_type, subhalo_mass in dataset_type_dict.items():
 
-    dataset_path = dataset_root / dataset_name / dataset_type
-    dataset_path.mkdir(parents=True, exist_ok=True)
-
     lens_galaxy = lens_galaxy_from(subhalo_mass=subhalo_mass)
 
     tracer = al.Tracer(galaxies=[lens_galaxy, source_galaxy])
     tracer_dict[dataset_type] = tracer
 
-    aplt.plot_array(
-        array=source_galaxy.image_2d_from(grid=source_plane_grid),
-        title="Source Plane (inside caustic)",
-        output_path=dataset_path,
-        output_filename="source_plane",
-        output_format="png",
-        lines=tangential_caustic_list,
-    )
+    dataset_list = []
 
-    dataset = simulator.via_tracer_from(tracer=tracer, grid=grid)
+    for waveband in waveband_dict:
 
-    aplt.subplot_imaging_dataset(
-        dataset=dataset,
-        output_path=dataset_path,
-        output_filename="subplot_dataset",
-        output_format="png",
-    )
+        dataset_path = dataset_root / dataset_name / dataset_type / "wavebands" / waveband
+        dataset_path.mkdir(parents=True, exist_ok=True)
 
-    aplt.fits_imaging(
-        dataset=dataset,
-        data_path=dataset_path / "data.fits",
-        psf_path=dataset_path / "psf.fits",
-        noise_map_path=dataset_path / "noise_map.fits",
-        overwrite=True,
-    )
-
-    lens_light_model = convolved_image_from(
-        obj=al.Galaxy(redshift=redshift_lens, bulge=lens_light)
-    )
-    data_subtracted = dataset.data - lens_light_model
-
-    al.output_to_fits(
-        values=data_subtracted.native_for_fits,
-        file_path=dataset_path / "data_subtracted.fits",
-        overwrite=True,
-    )
-    aplt.plot_array(
-        array=data_subtracted,
-        title=f"{dataset_type} data, lens light subtracted",
-        output_path=dataset_path,
-        output_filename="data_subtracted",
-        output_format="png",
-    )
-
-    al.output_to_json(obj=tracer, file_path=dataset_path / "tracer.json")
-
-    with open(dataset_path / "info.json", "w") as f:
-        json.dump(
-            {
-                "pixel_scale": pixel_scales,
-                "mask_radius": mask_radius,
-                "redshift_lens": redshift_lens,
-                "redshift_source": redshift_source,
-                "exposure_time": exposure_time,
-                "background_sky_level": background_sky_level,
-                "psf_fwhm": psf_fwhm,
-                "data_files": {
-                    "data.fits": "observation with lens light",
-                    "data_subtracted.fits": "data.fits minus the true PSF-convolved lens light",
-                    "noise_map.fits": "noise of the observation (lens + source + sky Poisson); applies to both",
-                },
-                "mass_einstein_radius": mass.einstein_radius,
-                "mass_slope": mass.slope,
-                "mass_axis_ratio": mass_axis_ratio,
-                "mass_angle": mass_angle,
-                "shear_magnitude": shear_magnitude,
-                "shear_angle": shear_angle,
-                "lens_light_sersic_index": lens_light_sersic_index,
-                "lens_light_effective_radius": lens_light_effective_radius,
-                "lens_light_total_flux": lens_light_total_flux,
-                "source_centre": list(source_centre),
-                "source_caustic_position": "inside",
-                "source_sersic_index": source_profile["sersic_index"],
-                "source_effective_radius": source_profile["effective_radius"],
-                "source_total_flux": source_total_flux,
-                "target_peak_signal_to_noise": target_peak_signal_to_noise,
-                "subhalo_mass_at_200": subhalo_mass,
-                "subhalo_centre": list(subhalo_centre),
-                "subhalo_placement": "brightest lensed image of the source centre",
-            },
-            f,
-            indent=4,
+        aplt.plot_array(
+            array=source_galaxy.image_2d_from(grid=source_plane_grid),
+            title=f"{waveband} Source Plane (inside caustic)",
+            output_path=dataset_path,
+            output_filename="source_plane",
+            output_format="png",
+            lines=tangential_caustic_list,
         )
 
-    source_signal_to_noise = (data_subtracted / dataset.noise_map).native.array
-    print(
-        f"{dataset_type}: peak arc S/N per pixel (data_subtracted / noise) = "
-        f"{np.max(source_signal_to_noise):.1f}, pixels with S/N > 3 = "
-        f"{np.sum(source_signal_to_noise > 3.0)}"
+        dataset = simulator_dict[waveband].via_tracer_from(tracer=tracer, grid=grid)
+        dataset_list.append(dataset)
+
+        aplt.subplot_imaging_dataset(
+            dataset=dataset,
+            output_path=dataset_path,
+            output_filename="subplot_dataset",
+            output_format="png",
+        )
+
+        aplt.fits_imaging(
+            dataset=dataset,
+            data_path=dataset_path / "data.fits",
+            psf_path=dataset_path / "psf.fits",
+            noise_map_path=dataset_path / "noise_map.fits",
+            overwrite=True,
+        )
+
+        data_subtracted = dataset.data - lens_light_model
+
+        al.output_to_fits(
+            values=data_subtracted.native_for_fits,
+            file_path=dataset_path / "data_subtracted.fits",
+            overwrite=True,
+        )
+        aplt.plot_array(
+            array=data_subtracted,
+            title=f"{waveband} {dataset_type} data, lens light subtracted",
+            output_path=dataset_path,
+            output_filename="data_subtracted",
+            output_format="png",
+        )
+
+        al.output_to_json(obj=tracer, file_path=dataset_path / "tracer.json")
+
+        with open(dataset_path / "info.json", "w") as f:
+            json.dump(
+                {
+                    "pixel_scale": pixel_scales,
+                    "mask_radius": mask_radius,
+                    "redshift_lens": redshift_lens,
+                    "redshift_source": redshift_source,
+                    "waveband": waveband,
+                    "noise_seed": waveband_dict[waveband]["noise_seed"],
+                    "exposure_time": exposure_time,
+                    "background_sky_level": background_sky_level,
+                    "psf_fwhm": psf_fwhm,
+                    "data_files": {
+                        "data.fits": "observation with lens light",
+                        "data_subtracted.fits": "data.fits minus the true PSF-convolved lens light",
+                        "noise_map.fits": "noise of the observation (lens + source + sky Poisson); applies to both",
+                    },
+                    "mass_einstein_radius": mass.einstein_radius,
+                    "mass_slope": mass.slope,
+                    "mass_axis_ratio": mass_axis_ratio,
+                    "mass_angle": mass_angle,
+                    "shear_magnitude": shear_magnitude,
+                    "shear_angle": shear_angle,
+                    "lens_light_sersic_index": lens_light_sersic_index,
+                    "lens_light_effective_radius": lens_light_effective_radius,
+                    "lens_light_total_flux": lens_light_total_flux,
+                    "source_centre": list(source_centre),
+                    "source_caustic_position": "inside",
+                    "source_sersic_index": source_profile["sersic_index"],
+                    "source_effective_radius": source_profile["effective_radius"],
+                    "source_total_flux": source_total_flux,
+                    "target_peak_signal_to_noise": target_peak_signal_to_noise,
+                    "subhalo_mass_at_200": subhalo_mass,
+                    "subhalo_centre": list(subhalo_centre),
+                    "subhalo_placement": "brightest lensed image of the source centre",
+                },
+                f,
+                indent=4,
+            )
+
+        source_signal_to_noise = (data_subtracted / dataset.noise_map).native.array
+        print(
+            f"{dataset_type} {waveband}: peak arc S/N per pixel (data_subtracted / noise) = "
+            f"{np.max(source_signal_to_noise):.1f}, pixels with S/N > 3 = "
+            f"{np.sum(source_signal_to_noise > 3.0)}"
+        )
+
+    aplt.subplot_imaging_dataset_list(
+        dataset_list=dataset_list,
+        output_path=dataset_root / dataset_name / dataset_type,
+        output_filename="subplot_dataset_combined",
+        output_format="png",
     )
-    print(f"Simulated {dataset_path.resolve()}")
+    print(f"Simulated {(dataset_root / dataset_name / dataset_type).resolve()}")
 
 """
 The lens-subtracted noise-free arc of the no-subhalo tracer with the critical curve and the subhalo
@@ -593,54 +618,59 @@ print(
 """
 __Subhalo Signal__
 
-For every subhalo mass, the noise-free, PSF-convolved difference between the subhalo and no-subhalo
-images, divided by the noise-map. `sum (D/sigma)^2` is the chi-squared a model with the true source and
+For every subhalo mass and band, the noise-free, PSF-convolved difference between the subhalo and
+no-subhalo images, divided by the band's noise-map. The bands are identical, so they should agree up to
+their noise maps. `sum (D/sigma)^2` is the chi-squared a model with the true source and
 the smooth mass would leave: an upper bound on the detection signal, since a refit macro model and
 source absorb part of it.
 """
 no_subhalo_image = convolved_image_from(obj=tracer_dict["no_subhalo"])
 
-print(f"\n{'dataset_type':<15} {'max |D|/sigma':>14} {'sum (D/sigma)^2':>16}")
+print(f"\n{'dataset_type':<15} {'band':<7} {'max |D|/sigma':>14} {'sum (D/sigma)^2':>16}")
 
 for dataset_type in dataset_type_dict:
 
     if dataset_type == "no_subhalo":
         continue
 
-    dataset_path = dataset_root / dataset_name / dataset_type
-
-    noise_map = al.Array2D.from_fits(
-        file_path=dataset_path / "noise_map.fits", pixel_scales=pixel_scales
+    image_difference = (
+        convolved_image_from(obj=tracer_dict[dataset_type]).native.array
+        - no_subhalo_image.native.array
     )
 
-    signal = al.Array2D.no_mask(
-        values=(
-            convolved_image_from(obj=tracer_dict[dataset_type]).native.array
-            - no_subhalo_image.native.array
+    for waveband in waveband_dict:
+
+        dataset_path = dataset_root / dataset_name / dataset_type / "wavebands" / waveband
+
+        noise_map = al.Array2D.from_fits(
+            file_path=dataset_path / "noise_map.fits", pixel_scales=pixel_scales
         )
-        / noise_map.native.array,
-        pixel_scales=pixel_scales,
-    )
 
-    aplt.plot_array(
-        array=signal,
-        title=f"{dataset_type} (subhalo - no subhalo) / noise",
-        output_path=dataset_path,
-        output_filename="subhalo_signal",
-        output_format="png",
-        symmetric=True,
-    )
+        signal = al.Array2D.no_mask(
+            values=image_difference / noise_map.native.array,
+            pixel_scales=pixel_scales,
+        )
 
-    print(
-        f"{dataset_type:<15} {np.max(np.abs(signal.native.array)):>14.2f} "
-        f"{np.sum(signal.native.array ** 2):>16.1f}"
-    )
+        aplt.plot_array(
+            array=signal,
+            title=f"{waveband} {dataset_type} (subhalo - no subhalo) / noise",
+            output_path=dataset_path,
+            output_filename="subhalo_signal",
+            output_format="png",
+            symmetric=True,
+        )
+
+        print(
+            f"{dataset_type:<15} {waveband:<7} {np.max(np.abs(signal.native.array)):>14.2f} "
+            f"{np.sum(signal.native.array ** 2):>16.1f}"
+        )
 
 """
 __Positions__
 
 The multiple-image positions of the source centre in each dataset type's tracer (`al.PointSolver`), for
-the positions likelihood in the early parametric stages of a fit.
+the positions likelihood in the early parametric stages of a fit. Both bands share the tracer, so
+they get the same positions; each band's folder still gets its own `positions.json`.
 """
 for dataset_type in dataset_type_dict:
 
@@ -652,7 +682,9 @@ for dataset_type in dataset_type_dict:
 
     print(f"{dataset_type} positions: {positions}")
 
-    al.output_to_json(
-        file_path=dataset_root / dataset_name / dataset_type / "positions.json",
-        obj=positions,
-    )
+    for waveband in waveband_dict:
+
+        al.output_to_json(
+            file_path=dataset_root / dataset_name / dataset_type / "wavebands" / waveband / "positions.json",
+            obj=positions,
+        )

@@ -85,19 +85,21 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
   2026-12-08): the data are the noise-free convolved image, and the noise map, PSF and positions are
   byte-identical to the base case's (`add_poisson_noise_to_data=False`, same seeds). It is the noise test
   of the mass-slope bias. Not committed. Journal: `2026-12-08-mass-slope-bias-diagnostic.md`.
-- `dataset/imaging/base_base/{no_subhalo,subhalo_m9.0,subhalo_m9.5,subhalo_m10.0}/` — **single-band,
-  HST-like base case** (`scripts/simulators/base_base.py`, 2026-12-16). Not the two-band series: no
-  `wavebands/` folder, standard single-dataset layout, so the multiband pipelines cannot read it as is.
+- `dataset/imaging/base_base/{no_subhalo,subhalo_m9.0,subhalo_m9.5,subhalo_m10.0}/wavebands/{base_1,base_2}/`
+  — **two-band HST-like base case** (`scripts/simulators/base_base.py`, 2026-12-16). Both bands identical,
+  noise seeds 1/2 only (user asked for two bands after a first single-band version, now deleted).
   User's parameters: z 0.5/1.0, 0.05" pixels, Gaussian PSF FWHM 0.10", ePL theta_E 1.5" slope 2.08 q 0.80
   (angle 45, chosen), shear 0.05 (angle 120 chosen: caustic 0.169"-0.377"), source n=1 r_e 0.10" q 0.70
   (30 deg) at (-0.048", 0.083"), halfway to the caustic, 75% of its flux inside, 4 images. Lens light n=4,
   aligned, R_e 2.0" (theta_E/R_e 0.75, between SLACS ~0.5 and BELLS), 600 e-/s (F814W AB ~19). Noise:
-  2100 s (one HST orbit, SLACS), sky 0.10 e-/s/pix (ACS IHB F814W average). Source 20.6 e-/s (AB ~22.7)
-  is set in-script for an expected peak arc S/N of 50 (realised 50.4); lens peak S/N 62. Each folder has
-  `data.fits` (with lens light) and `data_subtracted.fits` (minus the true convolved lens light), from the
-  same noisy observation, so they share one `noise_map.fits`. Subhalo on the brightest image,
-  (1.157", 0.787"), arc S/N 50. Signal sum (D/sigma)^2: 10^9 133, 10^9.5 703, 10^10 3,519. Not
-  committed (deterministic, ~5 min). Journal: `2026-12-16-base-base-simulator.md`.
+  2100 s (one HST orbit, SLACS), sky 0.10 e-/s/pix (ACS IHB F814W average). The user approved all these
+  choices. Source 20.6 e-/s (AB ~22.7) is set in-script for an expected peak arc S/N of 50 (realised
+  50.4 / 50.6); lens peak S/N 62. Each band folder has `data.fits` (with lens light) and
+  `data_subtracted.fits` (minus the true convolved lens light), from the same noisy observation, so they
+  share one `noise_map.fits`. Subhalo on the brightest image, (1.157", 0.787"), arc S/N 50. Signal
+  sum (D/sigma)^2 base_1/base_2: 10^9 133/133, 10^9.5 703/704, 10^10 3,519/3,517. The pipelines take
+  `--bands=base_1,base_2` but read `data.fits` only (no option for `data_subtracted.fits` yet). Not
+  committed (deterministic, ~10 min). Journal: `2026-12-16-base-base-simulator.md`.
 
 ## Where we are now
 
@@ -227,4 +229,4 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
 - `2026-12-14-base-offset-south-two-band-simulator.md` — offset case with the subhalo at the midpoint of both bands' southern images.
 - `2026-12-14-base-compact-west-two-band-simulator.md` — compact case with the subhalo on the west image (knot peak); image splitting at >= 10^10.5.
 - `2026-12-15-parametric-subhalo-pipeline.md` — parametric (ePL + Sersic) truth-centred subhalo pipeline; 2x2 over-sampling error.
-- `2026-12-16-base-base-simulator.md` — single-band HST-like base case, with and without lens light; noise and lens-light choices from SLACS/BELLS/ACS IHB.
+- `2026-12-16-base-base-simulator.md` — two-band (base_1/base_2, seeds only) HST-like base case, with and without lens light; noise and lens-light choices from SLACS/BELLS/ACS IHB.
