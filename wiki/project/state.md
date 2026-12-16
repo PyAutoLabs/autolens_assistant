@@ -96,6 +96,13 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
   compact 10^9 133/169, 10^9.5 703/844, 10^10 3,519/4,028; peaked 133/123, 703/625, 3,519/3,028
   (peaked has higher max |D|/sigma but less total). Pipelines need `--dataset=base_compact
   --bands=base,compact` (band names are not base_1/base_2).
+- `dataset/imaging/base_offset/<4 types>/wavebands/{base,offset}/` — `scripts/simulators/base_offset.py`
+  (2026-12-16, same builder). Second band's source (n 1, r_e 0.10") centred **outside the caustic** at
+  (-0.150", 0.260"): same -30 deg line as base, 0.300" vs caustic 0.191", 90% of flux outside, 2 images
+  (position mine, from `scripts/scratch/base_variants/offset_scan.py`). Offset flux 21.5 e-/s (peak S/N 50).
+  Offset band's expected S/N at the subhalo only 5.0 (base 50), yet signal sum (D/sigma)^2 base/offset
+  10^9 133/75, 10^9.5 703/438, 10^10 3,519/2,378. positions.json solved per band (4 vs 2 images); the
+  pipelines use the reference band's only.
 - `dataset/imaging/base_base/{no_subhalo,subhalo_m9.0,subhalo_m9.5,subhalo_m10.0}/wavebands/{base_1,base_2}/`
   — **two-band HST-like base case** (`scripts/simulators/base_base.py`, 2026-12-16). Both bands identical,
   noise seeds 1/2 only (user asked for two bands after a first single-band version, now deleted).
@@ -268,4 +275,4 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
 - `2026-12-15-parametric-subhalo-pipeline.md` — parametric (ePL + Sersic) truth-centred subhalo pipeline; 2x2 over-sampling error.
 - `2026-12-16-base-base-simulator.md` — two-band (base_1/base_2, seeds only) HST-like base case, with and without lens light; noise and lens-light choices from SLACS/BELLS/ACS IHB.
 - `2026-12-16-shared-stages-no-lens-light.md` — stages module refactor (identifiers unchanged) and the no-lens-light parametric pipeline; FITS orientation trap.
-- `2026-12-16-base-variants.md` — base_compact (band-2 source r_e 0.05") and base_peaked (band-2 n 2) simulators; per-band peak-S/N-50 flux; subhalo signal per band.
+- `2026-12-16-base-variants.md` — base_offset (band-2 source outside the caustic), base_compact (band-2 source r_e 0.05") and base_peaked (band-2 n 2) simulators; per-band peak-S/N-50 flux; subhalo signal per band.
