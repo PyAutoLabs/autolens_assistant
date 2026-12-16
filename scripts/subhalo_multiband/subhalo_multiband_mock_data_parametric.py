@@ -16,12 +16,12 @@ is the true model family:
 
 Three searches:
 
-1. `source_lp[1]`: unchanged, imported from the mock script (lens MGE light + `Isothermal` + shear, a
-   per-band MGE source).
-2. `mass_parametric[1]`: unchanged, imported from the mass-bias script. The shared lens mass becomes an
+1. `source_lp[1]`: the SLaM scripts' first search (lens MGE light + `Isothermal` + shear, a per-band
+   MGE source).
+2. `mass_parametric[1]`: the mass-bias script's side branch. The shared lens mass becomes an
    elliptical `PowerLaw` (ePL) and each band's source a free linear `Sersic`. It is the **no-subhalo
    baseline**.
-3. `subhalo[2]_[parametric]`: `mass_parametric[1]`'s model plus the truth-centred NFW subhalo of the
+3. `subhalo_parametric` (search `subhalo[2]_[parametric]`): `mass_parametric[1]`'s model plus the truth-centred NFW subhalo of the
    mock script's `subhalo[2]`. The Sersic sources stay free.
 
 It writes `detection_truth_centred_parametric/detection_summary.json`. It holds the evidence and
@@ -31,23 +31,19 @@ shear, the subhalo (log10 M_200, centre) and each band's source (effective radiu
 
 __Contents__
 
-**Shared Stages:** What is imported from the mock and mass-bias scripts, and why.
+**Shared Stages:** What is imported from `subhalo_multiband_stages.py`, and why.
 **Over-Sampling:** 4 x 4 light-profile over-sampling on the arcs by default, and why it matters here.
 **Evidence Bookkeeping:** Why `mass_parametric[1]` is a fair no-subhalo baseline.
-**SUBHALO PIPELINE 2:** The truth-centred subhalo added to `mass_parametric[1]`, Sersic sources free.
-**Truth:** The simulation's true lens, subhalo and sources, from `tracer.json` and `info.json`.
-**Parameter Intervals:** Median, 1 and 3 sigma intervals, truth and offset, per parameter and search.
-**Detection Summary:** Evidence and likelihood increases plus the intervals, written to JSON and plotted.
 **Run:** `source_lp[1]` -> `mass_parametric[1]` -> `subhalo[2]_[parametric]`.
 **Compare:** Tabulates the detection summaries of every completed run.
 **Command Line:** Entry point.
 
 __Shared Stages__
 
-`source_lp`, `bands_from`, the factor-graph helpers and `_subhalo_model_from` come from
-`subhalo_multiband_mock_data_slam.py`. `mass_parametric`, the over-sampling helpers and the lens-mass
-truth come from `subhalo_multiband_mass_bias_slam.py`. Importing rather than copying keeps the stages
-identical. Every search name, model and output folder therefore matches. Where the mass-bias script has
+`source_lp`, `mass_parametric`, `subhalo_parametric`, `bands_from`, the over-sampling helpers, the
+truth and interval helpers and the detection summary (`parametric_detection_summary_from`) come from
+`subhalo_multiband_stages.py`, shared with the SLaM and mass-bias scripts. Importing rather than copying
+keeps the stages identical; the subhalo stage, its models and its summary are documented there. Every search name, model and output folder therefore matches. Where the mass-bias script has
 already fitted `source_lp[1]` and `mass_parametric[1]` on a dataset (same `--sub_size`), this script
 resumes them and runs only the subhalo search.
 
@@ -99,352 +95,30 @@ The simulated data are exempt from the real-data inspection gate.
 from autolens import jax_wrapper  # Sets JAX environment before other imports
 
 import argparse
-import json
-import math
 from pathlib import Path
-from typing import Sequence, Tuple
+from typing import Sequence
 
 import autofit as af
 import autolens as al
-import autolens.plot as aplt
-from autonerves import conf
 
-from subhalo_multiband_mock_data_slam import (
-    N_LIVE_SUBHALO,
-    SUBHALO_CENTRE_SIGMA,
-    Band,
-    _dataset_model_list_from,
-    _factor_child,
-    _fit_factor_graph,
-    _subhalo_model_from,
-    bands_from,
-    output_path_from,
-    source_lp,
-)
-from subhalo_multiband_mass_bias_slam import (
+from subhalo_multiband_stages import (
     DEFAULT_SUB_SIZE,
-    MASS_PARAMETERS,
+    SUBHALO_CENTRE_SIGMA,
+    _dataset_model_list_from,
+    bands_from,
     bands_with_over_sampling,
+    compare_parametric,
     mass_parametric,
-    truth_from,
+    output_path_from,
+    parametric_detection_summary_from,
+    source_lp,
+    subhalo_parametric,
+    truth_all_from,
     unique_tag_from,
 )
 
 
 DETECTION_FOLDER = "detection_truth_centred_parametric"
-
-
-"""
-__SUBHALO PIPELINE 2__
-
-The subhalo with its centre free under a Gaussian prior on the simulation's true centre (`info.json`
-`subhalo_centre`, in the reference band's frame) of width `centre_sigma`, and the full log-uniform M_200
-prior on [1e6, 1e11] Msun (`_subhalo_model_from`). It is the mock script's subhalo, added to
-`mass_parametric[1]`'s model:
-
-- the shared ePL mass and shear: the reference band's `mass_parametric[1]` model, built once and placed
-  in every band, so they stay shared;
-- each band's lens light: fixed to its `source_lp[1]` MGE, as in `mass_parametric[1]`;
-- each band's Sersic source and alignment: that band's `mass_parametric[1]` model, so they keep their
-  priors and stay free.
-
-Its budget is `mass_parametric[1]`'s (1000 live points + 50 per extra band). Nautilus' evidence error
-then matches in the two searches. There is no `n_like_max`, because a search stopped before convergence
-returns a biased evidence. Its name differs from the mock script's `subhalo[2]_[single_plane_refine]`,
-so the two never share a folder, even at `--sub_size=2`.
-
-The `no_subhalo` simulation records the same centre (its subhalo merely has a negligible mass), so its
-control fit tests the same position.
-"""
-
-
-def _parametric_subhalo_models_from(mass_parametric_result, n_bands: int, subhalo) -> list:
-    reference = mass_parametric_result[0]
-
-    mass = reference.model.galaxies.lens.mass
-    shear = reference.model.galaxies.lens.shear
-
-    model_list = []
-
-    for i in range(n_bands):
-        child = mass_parametric_result[i]
-
-        model_list.append(
-            af.Collection(
-                galaxies=af.Collection(
-                    lens=af.Model(
-                        al.Galaxy,
-                        redshift=child.instance.galaxies.lens.redshift,
-                        bulge=child.instance.galaxies.lens.bulge,
-                        disk=None,
-                        mass=mass,
-                        shear=shear,
-                    ),
-                    source=child.model.galaxies.source,
-                    subhalo=subhalo,
-                ),
-                dataset_model=child.model.dataset_model,
-            )
-        )
-
-    return model_list
-
-
-def subhalo_truth_centred(
-    settings_search: af.SettingsSearch,
-    analysis_list: Sequence[al.AnalysisImaging],
-    mass_parametric_result,
-    n_bands: int,
-    redshift_lens: float,
-    redshift_source: float,
-    centre: Tuple[float, float],
-    centre_sigma: float = SUBHALO_CENTRE_SIGMA,
-    n_batch: int = 10,
-):
-    subhalo = _subhalo_model_from(redshift_lens=redshift_lens, redshift_source=redshift_source)
-
-    subhalo.mass.centre_0 = af.GaussianPrior(mean=centre[0], sigma=centre_sigma)
-    subhalo.mass.centre_1 = af.GaussianPrior(mean=centre[1], sigma=centre_sigma)
-
-    return _fit_factor_graph(
-        name="subhalo[2]_[parametric]",
-        model_list=_parametric_subhalo_models_from(mass_parametric_result, n_bands, subhalo=subhalo),
-        analysis_list=analysis_list,
-        settings_search=settings_search,
-        n_live=N_LIVE_SUBHALO + 50 * (n_bands - 1),
-        n_batch=n_batch,
-    )
-
-
-"""
-__Truth__
-
-The true values, keyed like the parameters in __Parameter Intervals__:
-
-- `lens.<name>`: the lens mass and shear, from the reference band's `tracer.json` (`truth_from`, the
-  mass-bias script's `MASS_PARAMETERS`);
-- `subhalo.log10_mass_at_200`, `subhalo.centre_0/1`: from the reference band's `info.json`. In a
-  `no_subhalo` mock the recorded mass is a 1e-8 Msun placeholder, below the 1e6 Msun prior, so its
-  `in_3_sigma` is always false and means nothing;
-- `source_<band>.<name>`: each band's source light profile, from that band's `tracer.json` (the source
-  is the tracer's second galaxy, its light profile the `bulge`).
-"""
-
-SOURCE_PARAMETERS = {
-    "effective_radius": lambda bulge: bulge.effective_radius,
-    "sersic_index": lambda bulge: bulge.sersic_index,
-    "centre_0": lambda bulge: bulge.centre[0],
-    "centre_1": lambda bulge: bulge.centre[1],
-}
-
-
-def truth_all_from(dataset_path: Path, bands: Sequence[Band], reference_info: dict) -> dict:
-    truth = {
-        f"lens.{name}": value
-        for name, value in truth_from(dataset_path / "wavebands" / bands[0].name).items()
-    }
-
-    truth["subhalo.log10_mass_at_200"] = math.log10(reference_info["subhalo_mass_at_200"])
-    truth["subhalo.centre_0"] = float(reference_info["subhalo_centre"][0])
-    truth["subhalo.centre_1"] = float(reference_info["subhalo_centre"][1])
-
-    for band in bands:
-        tracer = al.from_json(file_path=dataset_path / "wavebands" / band.name / "tracer.json")
-        bulge = tracer.galaxies[1].bulge
-        for name, getter in SOURCE_PARAMETERS.items():
-            truth[f"source_{band.name}.{name}"] = float(getter(bulge))
-
-    return truth
-
-
-"""
-__Parameter Intervals__
-
-`parameter_getters_from` maps each parameter key to a function that reads it from a model instance of
-the joint fit. The lens mass, shear and subhalo are shared, so they are read from the reference band's
-view; each source from its own band's view.
-
-`parameter_intervals_from` evaluates them on the posterior median and the 1 and 3 sigma bounds
-(`samples.values_at_lower_sigma` / `values_at_upper_sigma`, per-parameter marginal quantiles), as the
-mass-bias script does. For each parameter it gives the median, `sigma_1` and `sigma_3` intervals, the
-truth, `offset_sigma = (median - truth) / sigma` with sigma the 1 sigma half-width on the side facing
-the truth, and `in_3_sigma`. The subhalo mass is reported as log10 M_200. A monotonic function maps
-quantiles to quantiles, so the log of each bound is the bound of the log.
-"""
-
-
-def parameter_getters_from(bands: Sequence[Band], with_subhalo: bool) -> dict:
-    getters = {}
-
-    for name, getter in MASS_PARAMETERS.items():
-        getters[f"lens.{name}"] = lambda instance, getter=getter: getter(
-            _factor_child(instance, 0).galaxies.lens.mass,
-            _factor_child(instance, 0).galaxies.lens.shear,
-        )
-
-    if with_subhalo:
-        getters["subhalo.log10_mass_at_200"] = lambda instance: math.log10(
-            _factor_child(instance, 0).galaxies.subhalo.mass.mass_at_200
-        )
-        getters["subhalo.centre_0"] = lambda instance: _factor_child(
-            instance, 0
-        ).galaxies.subhalo.mass.centre[0]
-        getters["subhalo.centre_1"] = lambda instance: _factor_child(
-            instance, 0
-        ).galaxies.subhalo.mass.centre[1]
-
-    for i, band in enumerate(bands):
-        for name, getter in SOURCE_PARAMETERS.items():
-            getters[f"source_{band.name}.{name}"] = lambda instance, i=i, getter=getter: getter(
-                _factor_child(instance, i).galaxies.source.bulge
-            )
-
-    return getters
-
-
-def parameter_intervals_from(result, getters: dict, truth: dict) -> dict:
-    samples = result.samples
-
-    median = samples.median_pdf()
-    bounds = {
-        sigma: (
-            samples.values_at_lower_sigma(sigma=sigma),
-            samples.values_at_upper_sigma(sigma=sigma),
-        )
-        for sigma in (1.0, 3.0)
-    }
-
-    intervals = {}
-
-    for key, getter in getters.items():
-        value = float(getter(median))
-        lower_1, upper_1 = (float(getter(instance)) for instance in bounds[1.0])
-        lower_3, upper_3 = (float(getter(instance)) for instance in bounds[3.0])
-        true = truth.get(key)
-
-        row = dict(median=value, sigma_1=[lower_1, upper_1], sigma_3=[lower_3, upper_3], truth=true)
-
-        if true is not None:
-            sigma_towards_truth = (upper_1 - value) if true > value else (value - lower_1)
-            row["offset_sigma"] = (
-                (value - true) / sigma_towards_truth if sigma_towards_truth > 0 else float("nan")
-            )
-            row["in_3_sigma"] = bool(lower_3 <= true <= upper_3)
-
-        intervals[key] = row
-
-    return intervals
-
-
-def _print_intervals(search_name: str, intervals: dict):
-    print(f"\n{search_name}")
-    print(
-        f"  {'parameter':<28} {'truth':>9} {'median':>9} {'3 sigma interval':>23} {'offset':>8} {'in 3 sig':>9}"
-    )
-    for key, row in intervals.items():
-        interval = f"({row['sigma_3'][0]:.4f}, {row['sigma_3'][1]:.4f})"
-        truth = f"{row['truth']:.4f}" if row["truth"] is not None else "-"
-        offset = f"{row['offset_sigma']:+.2f}" if "offset_sigma" in row else "-"
-        in_3_sigma = str(row["in_3_sigma"]) if "in_3_sigma" in row else "-"
-        print(
-            f"  {key:<28} {truth:>9} {row['median']:>9.4f} {interval:>23} {offset:>8} {in_3_sigma:>9}"
-        )
-
-
-"""
-__Detection Summary__
-
-The evidences are the joint ones over all bands, read from each search's top-level `CombinedResult`. The
-no-subhalo evidence is `mass_parametric[1]`'s. The summary keeps every field of the mock script's
-(`delta_log_evidence`, `delta_log_likelihood`, the centre prior, the maximum-likelihood subhalo and its
-truth). It adds `parameters`, the intervals of every parameter for both searches (__Parameter
-Intervals__), and the over-sampling used. Per band, the two fits are compared with
-`aplt.subplot_detection_fits` (`PyAutoLens:autolens/lens/plot/subhalo_plots.py`).
-
-The log likelihood increase must be positive (the subhalo model nests the smooth one). A negative value
-means one of the searches did not converge.
-
-It is written to `detection_truth_centred_parametric/detection_summary.json` next to the searches'
-output. The folder name differs from the mock script's `detection_truth_centred`, so the two never
-overwrite each other and each script's `--compare` reads only its own summaries.
-"""
-
-
-def detection_summary_from(
-    dataset_name: str,
-    dataset_type: str,
-    bands: Sequence[Band],
-    sub_size: int,
-    result_no_subhalo,
-    result_subhalo,
-    centre_prior: dict,
-    truth: dict,
-    reference_info: dict,
-    output_path: Path,
-) -> dict:
-    log_evidence_no_subhalo = float(result_no_subhalo.samples.log_evidence)
-    log_evidence_subhalo = float(result_subhalo.samples.log_evidence)
-
-    subhalo_fit = _factor_child(result_subhalo.instance, 0).galaxies.subhalo.mass
-
-    summary = dict(
-        dataset_name=dataset_name,
-        dataset_type=dataset_type,
-        bands=[band.name for band in bands],
-        pipeline="parametric",
-        light_profile_sub_size=sub_size,
-        log_evidence_no_subhalo=log_evidence_no_subhalo,
-        log_evidence_subhalo=log_evidence_subhalo,
-        delta_log_evidence=log_evidence_subhalo - log_evidence_no_subhalo,
-        delta_log_likelihood=float(
-            result_subhalo.samples.max_log_likelihood_sample.log_likelihood
-            - result_no_subhalo.samples.max_log_likelihood_sample.log_likelihood
-        ),
-        centre_prior=centre_prior,
-        subhalo_max_likelihood=dict(
-            centre=[float(c) for c in subhalo_fit.centre],
-            mass_at_200=float(subhalo_fit.mass_at_200),
-        ),
-        truth=dict(
-            centre=reference_info.get("subhalo_centre"),
-            mass_at_200=reference_info.get("subhalo_mass_at_200"),
-        ),
-        parameters={
-            "mass_parametric[1]": parameter_intervals_from(
-                result_no_subhalo, parameter_getters_from(bands, with_subhalo=False), truth
-            ),
-            "subhalo[2]_[parametric]": parameter_intervals_from(
-                result_subhalo, parameter_getters_from(bands, with_subhalo=True), truth
-            ),
-        },
-    )
-
-    output_path.mkdir(parents=True, exist_ok=True)
-
-    with open(output_path / "detection_summary.json", "w") as f:
-        json.dump(summary, f, indent=4)
-
-    for i, band in enumerate(bands):
-        aplt.subplot_detection_fits(
-            fit_imaging_no_subhalo=result_no_subhalo[i].max_log_likelihood_fit,
-            fit_imaging_with_subhalo=result_subhalo[i].max_log_likelihood_fit,
-            output_path=output_path / band.name,
-            output_format="png",
-        )
-
-    print(
-        f"\n{dataset_name} / {dataset_type} / {'+'.join(summary['bands'])} "
-        f"(light-profile sub-size beyond 0.3\": {sub_size})"
-    )
-    print(
-        f"Delta ln Z = {summary['delta_log_evidence']:.2f}, "
-        f"Delta ln L = {summary['delta_log_likelihood']:.2f}"
-    )
-    for search_name, intervals in summary["parameters"].items():
-        _print_intervals(search_name, intervals)
-    print(f"\nDetection summary and plots: {output_path.resolve()}")
-
-    return summary
 
 
 """
@@ -460,7 +134,6 @@ massive subhalo sits on an image, the simulator's positions include the images i
 penalty threshold is set from `source_lp[1]`'s spread (x 2, at least 0.2"), so it is inactive for every
 model compared here.
 """
-
 
 def run(
     dataset_name: str = "jwst_pl_smooth_base_two_band",
@@ -534,7 +207,7 @@ def run(
         n_batch=n_batch,
     )
 
-    result_subhalo = subhalo_truth_centred(
+    result_subhalo = subhalo_parametric(
         settings_search=settings_search,
         analysis_list=analysis_list,
         mass_parametric_result=mass_parametric_result,
@@ -546,7 +219,7 @@ def run(
         n_batch=n_batch,
     )
 
-    return detection_summary_from(
+    return parametric_detection_summary_from(
         dataset_name=dataset_name,
         dataset_type=dataset_type,
         bands=bands,
@@ -563,54 +236,14 @@ def run(
 """
 __Compare__
 
-Reads every `detection_truth_centred_parametric/detection_summary.json` under
-`output/subhalo_multiband/<dataset_name>/` and prints one row per (dataset type, band set, over-sampling):
-the evidence and likelihood increases, then the subhalo search's slope, log10 M_200 and subhalo centre,
-each as median [3 sigma interval]. A `*` marks a truth outside its 3 sigma interval. The `no_subhalo`
-mass column carries no star, since its truth is a placeholder below the prior.
+Prints the table of every `detection_truth_centred_parametric/detection_summary.json` under
+`output/subhalo_multiband/<dataset_name>/` (`compare_parametric`, documented in
+`subhalo_multiband_stages.py`): per (dataset type, band set, over-sampling), the evidence and likelihood
+increases and the subhalo search's slope, log10 M_200 and centre with their 3 sigma intervals.
 """
 
-
-def _interval_cell(row: dict, precision: int, star: bool = True) -> str:
-    cell = f"{row['median']:.{precision}f} [{row['sigma_3'][0]:.{precision}f}, {row['sigma_3'][1]:.{precision}f}]"
-    if star and row.get("in_3_sigma") is False:
-        cell += "*"
-    return cell
-
-
 def compare(dataset_name: str = "jwst_pl_smooth_base_two_band"):
-    root = Path(conf.instance.output_path) / "subhalo_multiband" / dataset_name
-
-    rows = []
-    for path in sorted(root.glob(f"*/*/{DETECTION_FOLDER}/detection_summary.json")):
-        with open(path) as f:
-            rows.append(json.load(f))
-
-    if not rows:
-        print(f"No parametric detection summaries under {root.resolve()}")
-        return
-
-    header = (
-        f"{'dataset_type':<14} {'bands':<12} {'os':>2} {'dlnZ':>8} {'dlnL':>8} "
-        f"{'slope [3 sigma]':<27} {'log10 M200 [3 sigma]':<23} {'centre_0 [3 sigma]':<25} {'centre_1 [3 sigma]':<25}"
-    )
-    print(header)
-    print("-" * len(header))
-
-    for row in sorted(
-        rows,
-        key=lambda r: (r["dataset_type"], len(r["bands"]), r["bands"], r["light_profile_sub_size"]),
-    ):
-        parameters = row["parameters"]["subhalo[2]_[parametric]"]
-        is_control = row["dataset_type"] == "no_subhalo"
-        print(
-            f"{row['dataset_type']:<14} {'+'.join(row['bands']):<12} {row['light_profile_sub_size']:>2} "
-            f"{row['delta_log_evidence']:>8.2f} {row['delta_log_likelihood']:>8.2f} "
-            f"{_interval_cell(parameters['lens.slope'], 3):<27} "
-            f"{_interval_cell(parameters['subhalo.log10_mass_at_200'], 2, star=not is_control):<23} "
-            f"{_interval_cell(parameters['subhalo.centre_0'], 2):<25} "
-            f"{_interval_cell(parameters['subhalo.centre_1'], 2):<25}"
-        )
+    compare_parametric(dataset_name=dataset_name, detection_folder=DETECTION_FOLDER)
 
 
 """

@@ -103,6 +103,20 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
 
 ## Where we are now
 
+- **Shared stages module + no-lens-light pipeline (2026-12-16).** Every stage, helper and summary of the
+  multi-band scripts now lives in `scripts/subhalo_multiband/subhalo_multiband_stages.py`; the real,
+  mock, mass-bias and parametric scripts keep only their narrative, run, own summary and CLI, and import
+  from it (moved verbatim, checked by ast; `scripts/scratch/refactor/build.py`). Changes: `pixelization_sub_size`
+  is an argument of `source_pix_1/2` (mass-bias passes `--pix_sub_size`, no more module-constant
+  override); `bands_from(data_file=...)`; the parametric subhalo stage is `subhalo_parametric` (search
+  name still `subhalo[2]_[parametric]`). Test-mode reruns resumed all 12 old search identifiers (no new
+  folders), so existing output still resumes. New `subhalo_multiband_mock_parametric_no_lens_light.py`:
+  fits `data_subtracted.fits` (base_base), no lens light, broad priors (user's choice), directly
+  `mass_parametric[1]` (no-subhalo baseline) -> `subhalo[2]_[parametric]`; folder
+  `<bands>_os4_no_lens_light`, summary `detection_truth_centred_parametric_no_lens_light`. Smoke-tested
+  only (14 / 17 free params single band, 23 / 26 joint). Not yet in the HPC batch scripts. Journal:
+  `2026-12-16-shared-stages-no-lens-light.md`.
+
 - **Parametric subhalo pipeline (2026-12-15).** `scripts/subhalo_multiband/subhalo_multiband_mock_data_parametric.py`
   (`PIPELINE=parametric`): `source_lp[1]` -> `mass_parametric[1]` (ePL + free Sersic source per band, the
   no-subhalo baseline) -> `subhalo[2]_[parametric]` (+ truth-centred NFW, Sersic still free). Stages
@@ -211,6 +225,12 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
   reusing its angle across calls silently rotates the profile. Pass a float. (Cost a wrong caustic scan.)
 - For an elliptical lens the arc is not on the tangential critical curve: at q 0.7 the critical curve is
   at 1.62" along -x but the arc ridge is at 1.90". Place subhaloes on the arc's S/N ridge, not the curve.
+- **FITS orientation (found 2026-12-16).** The editable PyAutoArray checkout (WIP north-up, 2e000492,
+  2026-12-13) refuses FITS files without a WCS or its new `PYROWS = 'NATIVE'` card: every dataset written
+  before that (all `jwst_*` sets, incl. compact_west) raises `OrientationException` on load; base_base
+  (written 2026-12-16) loads. Fix options: re-simulate, or `fits: {default_orientation: native}` in
+  config/general.yaml (old row order). Only the smoke dir `scripts/scratch/parametric_smoke/config` has it
+  so far. Check the HPC install before submitting.
 - `al.lp.Sersic` `effective_radius` is circularised (eccentric radius sqrt(q x^2 + y^2/q)): the total
   flux is the circular formula, with no factor of q. Including q mis-sets the flux by 1/q (2026-12-16).
 - `aplt.plot_array(..., lines=critical_curve)` drew base_base's curve ~0.35" off towards the lower left,
@@ -230,3 +250,4 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
 - `2026-12-14-base-compact-west-two-band-simulator.md` — compact case with the subhalo on the west image (knot peak); image splitting at >= 10^10.5.
 - `2026-12-15-parametric-subhalo-pipeline.md` — parametric (ePL + Sersic) truth-centred subhalo pipeline; 2x2 over-sampling error.
 - `2026-12-16-base-base-simulator.md` — two-band (base_1/base_2, seeds only) HST-like base case, with and without lens light; noise and lens-light choices from SLACS/BELLS/ACS IHB.
+- `2026-12-16-shared-stages-no-lens-light.md` — stages module refactor (identifiers unchanged) and the no-lens-light parametric pipeline; FITS orientation trap.

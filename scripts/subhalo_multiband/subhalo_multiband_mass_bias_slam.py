@@ -27,10 +27,8 @@ The candidate causes and how this pipeline separates them:
 
 __Contents__
 
-**Shared Stages:** The SLaM stages are imported from the mock-data script, so they are identical.
+**Shared Stages:** Every stage is imported from `subhalo_multiband_stages.py`, so they are identical.
 **Over-Sampling:** 4 x 4 light profiles and 8 x 8 pixelized source on the arcs by default (mock: 2 x 2, 4 x 4).
-**MASS PARAMETRIC PIPELINE:** `PowerLaw` + shear with a linear `Sersic` source per band.
-**Truth:** The simulation's true lens mass and shear, read from `tracer.json`.
 **Mass Bias Summary:** Median, 1 and 3 sigma intervals and the offset from the truth, per search.
 **Run:** `source_lp[1]` -> `mass_parametric[1]`, then the normal chain to `mass_total[1]`.
 **Compare:** Tabulates the summaries of every completed run of a dataset.
@@ -38,8 +36,9 @@ __Contents__
 
 __Shared Stages__
 
-`source_lp`, `source_pix_1`, `source_pix_2`, `light_lp`, `mass_total` and `bands_from` are imported
-from `subhalo_multiband_mock_data_slam.py`, not copied. The two scripts therefore cannot drift apart.
+`source_lp`, `mass_parametric`, `source_pix_1`, `source_pix_2`, `light_lp`, `mass_total`, `bands_from`,
+the over-sampling helpers and the lens truth (`truth_from`) are imported from
+`subhalo_multiband_stages.py`, the module every multi-band script shares, so they cannot drift apart.
 The output path is the same, `output/subhalo_multiband/<dataset>/<dataset_type>/<bands>/`, and so are
 every search name and model, so this script resumes the mock script's completed stages and vice versa.
 On a dataset already fitted with the mock pipeline (e.g. the noisy `jwst_pl_smooth_base_two_band`),
@@ -61,9 +60,9 @@ This script therefore re-applies the light-profile over-sampling with sub-size `
 stage, to the MGE source in `source_lp[1]` and to the Sersic source in `mass_parametric[1]`.
 
 The pixelized source stages use the mock script's adaptive map (`_adapt_from`): sub-size
-`PIXELIZATION_SUB_SIZE` where the source S/N is above 3, i.e. on the arcs, and 2 x 2 elsewhere. The mock
-script sets it to 4. This script sets it to `--pix_sub_size` (default 8, the simulator's sampling of the
-arcs) by overriding the mock module's constant before the stages run. Pixels below S/N 3 carry little
+`pixelization_sub_size` where the source S/N is above 3, i.e. on the arcs, and 2 x 2 elsewhere. The mock
+script uses the default, 4. This script passes `--pix_sub_size` (default 8, the simulator's sampling of
+the arcs) to `source_pix_1` and `source_pix_2`. Pixels below S/N 3 carry little
 source light and stay at 2 x 2.
 
 *Output folders.* A search's identifier is built from the search, the model and `unique_tag` only, not
@@ -89,207 +88,26 @@ import autofit as af
 import autolens as al
 from autonerves import conf
 
-import subhalo_multiband_mock_data_slam as mock_pipeline
-from subhalo_multiband_mock_data_slam import (
-    Band,
+from subhalo_multiband_stages import (
+    DEFAULT_PIX_SUB_SIZE,
+    DEFAULT_SUB_SIZE,
+    MASS_PARAMETERS,
+    MOCK_PIX_SUB_SIZE,
+    MOCK_SUB_SIZE,
     _dataset_model_list_from,
     _factor_child,
-    _fit_factor_graph,
-    _positions_list,
     bands_from,
+    bands_with_over_sampling,
     light_lp,
+    mass_parametric,
     mass_total,
     output_path_from,
     source_lp,
     source_pix_1,
     source_pix_2,
+    truth_from,
+    unique_tag_from,
 )
-
-
-"""
-__Over-Sampling Helper__
-
-`bands_with_over_sampling` replaces each band's light-profile over-sampling with radial bins of
-`[max(4, sub_size), sub_size, sub_size]` at 0.3" and 0.6" about the mask centre (the mock script's bins,
-with sub-size `sub_size` beyond 0.3"). The `Band` keeps the new map as `over_sample_size`, because the
-pixelized stages pass it on as `over_sample_size_lp` (`_adapt_from`). The sparse operator, which
-`bands_from` sets only with `--sparse_operator` (off by default), survives `apply_over_sampling`, as the
-mock script's __GPU Memory__ section notes. With 8 x 8 pixelized-source over-sampling the dense default
-needs several times the mock script's GPU memory; pass `--sparse_operator` if a pixelized stage runs out.
-"""
-
-MOCK_SUB_SIZE = 2
-DEFAULT_SUB_SIZE = 4
-
-MOCK_PIX_SUB_SIZE = mock_pipeline.PIXELIZATION_SUB_SIZE
-DEFAULT_PIX_SUB_SIZE = 8
-
-
-def bands_with_over_sampling(bands: Sequence[Band], sub_size: int) -> list:
-    if sub_size == MOCK_SUB_SIZE:
-        return list(bands)
-
-    updated = []
-
-    for band in bands:
-        over_sample_size = al.util.over_sample.over_sample_size_via_radial_bins_from(
-            grid=band.dataset.grid,
-            sub_size_list=[max(4, sub_size), sub_size, sub_size],
-            radial_list=[0.3, 0.6],
-            centre_list=[band.mask_centre],
-        )
-
-        updated.append(
-            band._replace(
-                dataset=band.dataset.apply_over_sampling(over_sample_size_lp=over_sample_size),
-                over_sample_size=over_sample_size,
-            )
-        )
-
-    return updated
-
-
-def unique_tag_from(band_names: Sequence[str], sub_size: int, pix_sub_size: int = MOCK_PIX_SUB_SIZE) -> str:
-    """
-    The mock script's tag (the band set), plus `_os<sub_size>` and `_pix<pix_sub_size>` for each
-    over-sampling that differs from it. Called without `pix_sub_size` it gives the light-profile tag
-    used by the searches without a pixelization.
-    """
-    tag = "_".join(band_names)
-    if sub_size != MOCK_SUB_SIZE:
-        tag = f"{tag}_os{sub_size}"
-    if pix_sub_size != MOCK_PIX_SUB_SIZE:
-        tag = f"{tag}_pix{pix_sub_size}"
-    return tag
-
-
-"""
-__MASS PARAMETRIC PIPELINE__
-
-Straight after `source_lp[1]`, the shared lens mass becomes an elliptical `PowerLaw`, initialised from
-the `source_lp[1]` `Isothermal` (`al.util.chaining.mass_from`, centre freed, as in `mass_total`). The
-shared shear and each band's alignment carry their `source_lp[1]` posteriors. Each band's lens light is
-fixed to its `source_lp[1]` MGE (as `mass_total[1]` fixes it to `light[1]`; the Gaussian amplitudes are
-linear and are re-solved at every step).
-
-Each band's source is a free `al.lp_linear.Sersic`, the profile the mocks were simulated with (n = 1,
-r_e 0.10"), so on noise-free data the model can match the source exactly and any slope bias left is not
-a source-model mismatch. `source_lp[1]` fitted an MGE, so there are no Sersic posteriors to pass on; the
-priors are set here instead. The centre is a Gaussian (sigma 0.1") on that band's `source_lp[1]` MGE
-source centre; the effective radius is uniform in 0.01"-1.0" (the default, 0-30", is far wider than any
-source in these mocks); `ell_comps` and `sersic_index` (uniform 0.8-5) keep their defaults. The intensity
-is linear and solved at every step, as the MGE amplitudes were. A parametric source must be free for the
-slope to be constrained honestly.
-
-The search's identifier includes the model, so this Sersic search writes to a new folder and does not
-resume an earlier MGE-source `mass_parametric[1]`.
-
-The search has the same budget as `mass_total[1]` and no `n_like_max`, because the whole point is to
-compare posterior widths: a search stopped early would give the wrong ones. The position penalty is the
-one `mass_total[1]` uses (threshold from `source_lp[1]`, x 2, between 0.2" and 0.8").
-
-The analyses are returned with the result, as `mass_total` returns its own: the parametric subhalo
-pipeline (`subhalo_multiband_mock_data_parametric.py`) refits its subhalo stage on exactly these objects.
-"""
-
-
-def mass_parametric(
-    settings_search: af.SettingsSearch,
-    bands: Sequence[Band],
-    source_lp_result,
-    positions: al.Grid2DIrregular,
-    n_batch: int = 10,
-):
-    reference = source_lp_result[0]
-
-    mass = al.util.chaining.mass_from(
-        mass=af.Model(al.mp.PowerLaw),
-        mass_result=reference.model.galaxies.lens.mass,
-        unfix_mass_centre=True,
-    )
-    shear = reference.model.galaxies.lens.shear
-
-    positions_likelihood = reference.positions_likelihood_from(
-        factor=2.0, positions=positions, minimum_threshold=0.2, maximum_threshold=0.8
-    )
-
-    model_list, analysis_list = [], []
-
-    for i, band in enumerate(bands):
-        child = source_lp_result[i]
-
-        mge_centre = child.instance.galaxies.source.bulge.profile_list[0].centre
-
-        source_bulge = af.Model(al.lp_linear.Sersic)
-        source_bulge.centre.centre_0 = af.GaussianPrior(mean=mge_centre[0], sigma=0.1)
-        source_bulge.centre.centre_1 = af.GaussianPrior(mean=mge_centre[1], sigma=0.1)
-        source_bulge.effective_radius = af.UniformPrior(lower_limit=0.01, upper_limit=1.0)
-
-        model_list.append(
-            af.Collection(
-                galaxies=af.Collection(
-                    lens=af.Model(
-                        al.Galaxy,
-                        redshift=child.instance.galaxies.lens.redshift,
-                        bulge=child.instance.galaxies.lens.bulge,
-                        disk=None,
-                        mass=mass,
-                        shear=shear,
-                    ),
-                    source=af.Model(
-                        al.Galaxy,
-                        redshift=child.instance.galaxies.source.redshift,
-                        bulge=source_bulge,
-                    ),
-                ),
-                dataset_model=child.model.dataset_model,
-            )
-        )
-
-        analysis_list.append(
-            al.AnalysisImaging(
-                dataset=band.dataset,
-                positions_likelihood_list=_positions_list(i, positions_likelihood),
-            )
-        )
-
-    result = _fit_factor_graph(
-        name="mass_parametric[1]",
-        model_list=model_list,
-        analysis_list=analysis_list,
-        settings_search=settings_search,
-        n_live=1000 + 50 * (len(bands) - 1),
-        n_batch=n_batch,
-    )
-
-    return result, analysis_list
-
-
-"""
-__Truth__
-
-The true lens mass and shear, from the reference band's `tracer.json` (the lens is the tracer's first
-galaxy). Reading the tracer rather than hard-coding values keeps the summary right for any mock.
-"""
-
-MASS_PARAMETERS = {
-    "einstein_radius": lambda mass, shear: mass.einstein_radius,
-    "slope": lambda mass, shear: mass.slope,
-    "ell_comps_0": lambda mass, shear: mass.ell_comps[0],
-    "ell_comps_1": lambda mass, shear: mass.ell_comps[1],
-    "centre_0": lambda mass, shear: mass.centre[0],
-    "centre_1": lambda mass, shear: mass.centre[1],
-    "gamma_1": lambda mass, shear: shear.gamma_1,
-    "gamma_2": lambda mass, shear: shear.gamma_2,
-}
-
-
-def truth_from(band_path: Path) -> dict:
-    tracer = al.from_json(file_path=band_path / "tracer.json")
-    lens = tracer.galaxies[0]
-    return {
-        name: float(getter(lens.mass, lens.shear)) for name, getter in MASS_PARAMETERS.items()
-    }
 
 
 """
@@ -302,7 +120,6 @@ from the reference band's view of the model (the mass and shear are shared, so e
 
 The summary is written to `mass_bias/mass_bias_summary.json` next to the searches' output.
 """
-
 
 def _lens_of(instance):
     lens = _factor_child(instance, 0).galaxies.lens
@@ -370,7 +187,6 @@ over-sampling, so completed stages are resumed; otherwise it carries `_os<sub_si
 __Over-Sampling__).
 """
 
-
 def run(
     dataset_name: str = "jwst_pl_smooth_base_two_band_no_noise",
     dataset_type: str = "no_subhalo",
@@ -383,8 +199,6 @@ def run(
     sub_size: int = DEFAULT_SUB_SIZE,
     pix_sub_size: int = DEFAULT_PIX_SUB_SIZE,
 ) -> dict:
-    mock_pipeline.PIXELIZATION_SUB_SIZE = pix_sub_size
-
     dataset_path = Path("dataset") / "imaging" / dataset_name / dataset_type
 
     bands, info_list = bands_from(
@@ -450,6 +264,7 @@ def run(
         source_lp_result=source_lp_result,
         positions=positions,
         n_batch=n_batch,
+        pixelization_sub_size=pix_sub_size,
     )
 
     source_pix_result_2, dataset_list, adapt_images_list = source_pix_2(
@@ -458,6 +273,7 @@ def run(
         source_lp_result=source_lp_result,
         source_pix_result_1=source_pix_result_1,
         n_batch=n_batch,
+        pixelization_sub_size=pix_sub_size,
     )
 
     light_result = light_lp(
@@ -523,7 +339,6 @@ Reads every `mass_bias_summary.json` under `output/subhalo_multiband/<dataset_na
 per (dataset type, band set, over-sampling `os` / `pix`, search) with the slope and Einstein radius, their offsets from the truth in
 sigma, and whether the truth is inside 3 sigma.
 """
-
 
 def compare(dataset_name: str = "jwst_pl_smooth_base_two_band_no_noise"):
     root = Path(conf.instance.output_path) / "subhalo_multiband" / dataset_name
