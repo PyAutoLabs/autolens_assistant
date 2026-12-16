@@ -1,0 +1,39 @@
+resolution: $0\arcsec.05$
+psf FWHM:: $\sim 0\arcsec.1$
+integration time $2128\mathrm{s}$ \citet{Eichner2012} take 2100s
+sky: $0.10 \mathrm{e^-/s/pixel}$
+Converting with the F814W AB zero point (about 25.94), 0.10 e^-/s per $0\arcsec.05$ pixel is 40 e^-/s/arcsec^2,
+or about 21.9 mag/arcsec^2 in F814W (AB).
+Average zodiacal light (about 22.7 V mag/arcsec^2) converts to roughly 22.3-22.4 AB mag/arcsec^2
+in F814W. That gives about 0.06-0.07 e^-/s/pixel. High zodiacal light plus earthshine brings
+it up to roughly 0.1 or a little more.
+ACS Instrument Handbook, ch. 9 sky backgrounds
+(https://hst-docs.stsci.edu/acsihb/chapter-9-exposure-time-calculations/9-4-detector-and-sky-backgrounds)
+
+$z_\mathrm{d}=0.5$
+$z_\mathrm{s}=1.0$ \citet{Brownstein2012}
+
+ePL:
+slope: $2.078\pm 0.027$ so we take $\gamma=2.080$ \citet{Auger_2010}
+Einstein radius: $1\arcsec.5$
+ellipticity: $0.78\pm 0.03$ so we take $0.80$ \citet{Koopmans_2006}
+mass to light ellipticity: $0.99\pm 0.03$ \citet{Koopmans_2006}
+LOS shear: $0.056 \pm 0.013$ so we take $0.05$ \citet{Hogg2026}
+
+source:
+median magnification: 8.8, tail extends to 40 \citet{Newton2011}
+sersic index: median around 1, tail extending to 6 \citet{Newton2011}
+sersic radius: distribution peak around $0\arcsec.1\approx 0.8\,\mathrm{kpc}$ smallest
+$0\arcsec.05\approx 0.3\,\mathrm{kpc}$ \citet{Newton2011}
+position: ($-0\arcsec.048$, $0\arcsec.083$), source angle $30\degree$
+Halfway to the caustic along $-30\degree$, away from cusps and folds. 75\% of its flux is
+inside the caustic and it forms 4 images.
+Flux: the script solves for the flux that gives S/N 50: $20.6 e^-/s$, F814W(AB) $\approx 22.7$ lies in Boss sample
+
+Lens light:
+sersic index: 4
+sersic radius $2\arcsec.0$ $\theta_\mathrm{E}/R_e=0.75$ typical value in \citet{Brownstein2012} for $z\approx0.5$
+flux: $600 e^-/s$, F814W(AB) $\approx 19$, The bright end of the BOSS CMASS sample (17.5 < i < 19.9)
+that BELLS lenses come from. Median 19.5 \citet{Brownstein2012}
+
+subhalo: ($1\arcsec.157$, $0\arcsec.787$) The brightest of the 4 images (arc S/N 50; the others are 46-49).

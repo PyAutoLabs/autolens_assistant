@@ -1,3 +1,10 @@
-/paper.pdf
-/prompt.md
-/arxiv/
+# LaTeX build output — regenerate with `latexmk -pdf main.tex`
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+/main.pdf
