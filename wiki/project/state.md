@@ -85,6 +85,17 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
   2026-12-08): the data are the noise-free convolved image, and the noise map, PSF and positions are
   byte-identical to the base case's (`add_poisson_noise_to_data=False`, same seeds). It is the noise test
   of the mass-slope bias. Not committed. Journal: `2026-12-08-mass-slope-bias-diagnostic.md`.
+- `dataset/imaging/base_{compact,peaked}/<4 types>/wavebands/{base,compact|peaked}/` — **one-band-changed
+  variants of base_base** (`scripts/simulators/base_compact.py`, `base_peaked.py`, 2026-12-16; generated
+  from base_base.py by `scripts/scratch/base_variants/build.py`). `base` band = base_base's base_1 exactly
+  (seed 1, same numbers). Second band (seed 2): compact = source r_e 0.05" (n 1); peaked = source n 2
+  (r_e 0.10"). Names mine (user asked me to choose; "cuspy" avoided, it means the DM profile here).
+  **Each band's source flux is set separately to peak arc S/N 50** (my choice: same depth, morphology only;
+  equal total flux would give compact 82.7 / peaked 61.2 peak S/N): compact 8.0 e-/s, peaked 14.2 e-/s.
+  Subhalo at base_base's position (1.157", 0.787"). Signal sum (D/sigma)^2 base vs second band:
+  compact 10^9 133/169, 10^9.5 703/844, 10^10 3,519/4,028; peaked 133/123, 703/625, 3,519/3,028
+  (peaked has higher max |D|/sigma but less total). Pipelines need `--dataset=base_compact
+  --bands=base,compact` (band names are not base_1/base_2).
 - `dataset/imaging/base_base/{no_subhalo,subhalo_m9.0,subhalo_m9.5,subhalo_m10.0}/wavebands/{base_1,base_2}/`
   — **two-band HST-like base case** (`scripts/simulators/base_base.py`, 2026-12-16). Both bands identical,
   noise seeds 1/2 only (user asked for two bands after a first single-band version, now deleted).
@@ -257,3 +268,4 @@ for a dark matter subhalo on the lensed arc, compared with single-band fits (cf.
 - `2026-12-15-parametric-subhalo-pipeline.md` — parametric (ePL + Sersic) truth-centred subhalo pipeline; 2x2 over-sampling error.
 - `2026-12-16-base-base-simulator.md` — two-band (base_1/base_2, seeds only) HST-like base case, with and without lens light; noise and lens-light choices from SLACS/BELLS/ACS IHB.
 - `2026-12-16-shared-stages-no-lens-light.md` — stages module refactor (identifiers unchanged) and the no-lens-light parametric pipeline; FITS orientation trap.
+- `2026-12-16-base-variants.md` — base_compact (band-2 source r_e 0.05") and base_peaked (band-2 n 2) simulators; per-band peak-S/N-50 flux; subhalo signal per band.
