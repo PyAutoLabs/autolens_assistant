@@ -71,8 +71,8 @@ The embedded report template/invitation remain owned by Brain.
 **Generic assistant infrastructure** (clones to any domain assistant near-verbatim):
 `AGENTS.md`'s skeleton (session start, safety invariants, three-layer model, mode
 selection, source-of-truth resolution, commit cadence), the root `AI_POLICY.md` usage
-policy, the Teacher/Assistant mode model and `modes/` machinery (the `.maintainer`
-sentinel), the skills framework
+policy and `AI_OPTIONS.md` pointer to the shared AI options page, the Teacher/Assistant
+mode model and `modes/` machinery (the `.maintainer` sentinel), the skills framework
 (`_style.md`, `_bootstrap_skill.md`, the README index conventions), the
 `core`/`literature`/`project` wiki split and its read-only/update rules, the science-project
 lifecycle (`start-new-project`, `contribute-upstream`), `sources.yaml` + the source
