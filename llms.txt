@@ -16,12 +16,13 @@ the canonical instructions:
 ```bash
 git clone https://github.com/PyAutoLabs/autolens_assistant.git
 cd autolens_assistant
-claude        # or: codex / opencode
+claude        # or: codex
 ```
 
 Setup pages: [`docs/setup/claude_code.md`](https://raw.githubusercontent.com/PyAutoLabs/autolens_assistant/main/docs/setup/claude_code.md)
-· [`docs/setup/codex_cli.md`](https://raw.githubusercontent.com/PyAutoLabs/autolens_assistant/main/docs/setup/codex_cli.md)
-· [`docs/setup/opencode_cli.md`](https://raw.githubusercontent.com/PyAutoLabs/autolens_assistant/main/docs/setup/opencode_cli.md).
+· [`docs/setup/codex_cli.md`](https://raw.githubusercontent.com/PyAutoLabs/autolens_assistant/main/docs/setup/codex_cli.md).
+Free agent options (GitHub Copilot CLI, OpenCode) are on the
+[AI options page](https://github.com/PyAutoLabs/PyAutoScientist/blob/main/AI_OPTIONS.md).
 Desktop and IDE versions of these agents are fine when they provide the same repository and
 execution access. Browser chats with a GitHub connector can read the repository for questions,
 planning and discussion; they cannot execute fits or inspect your local data. See the shared
