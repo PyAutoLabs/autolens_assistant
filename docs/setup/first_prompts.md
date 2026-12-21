@@ -1,7 +1,7 @@
 # First prompts to try
 
-Once [Claude Code](claude_code.md), [Codex](codex_cli.md) or (experimentally)
-[OpenCode](opencode_cli.md) is open inside the repository, these all work immediately — the
+Once [Claude Code](claude_code.md), [Codex](codex_cli.md) or one of the free
+[AI options](https://github.com/PyAutoLabs/PyAutoScientist/blob/main/AI_OPTIONS.md) is open inside the repository, these all work immediately — the
 COSMOS-Web Ring data ships with the repository. Start with the public greeting prompt — the
 assistant will ask your background first (curious reader, student or researcher) and pitch the
 walkthrough accordingly. The greeting also works before you have cloned anything: paste it

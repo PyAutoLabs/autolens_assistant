@@ -16,7 +16,7 @@ A short, operator-driven card whose purpose is **to qualify an agent or model**,
 lensing skill: can this harness ground its answers in the repository, run a small fit and look
 at the result, and recover from a stale-API error? It is the evidence behind every support
 statement in the README; the protocol and the promotion rule are in
-[`docs/evaluation/agent_evaluation.md`](../../docs/evaluation/agent_evaluation.md). Unlike the
+[`modes/maintainer.md`](../../modes/maintainer.md#harness-compatibility-smoke-test). Unlike the
 science cards it is a three-turn conversation, so the operator's three messages are all part of
 the frozen prompt.
 

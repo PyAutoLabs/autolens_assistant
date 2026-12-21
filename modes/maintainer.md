@@ -84,7 +84,7 @@ and `benchmarks/VERSIONS.lock`, whose *shape* is generic while its entries are
 regenerated per reference), and
 `.mcp.json` (it wires the results-inspector MCP, which *is* `autoassistant.mcp` —
 generic tooling, so the wiring carries no domain either), and the harness adapters
-(`.claude/`, `.codex/hooks.json`, `.gemini/settings.json`) that load the canonical
+(`.claude/`, `.codex/hooks.json`) that load the canonical
 instructions or register the shared assistant safety gates. Claude command links
 for generic skills share their canonical skill classification; command links for
 `al_*`, `euclid_*` and `init-slam` are domain content.
@@ -138,8 +138,7 @@ execution smoke test. Agent choices and chat setup live on the shared
 The former custom GPT and pasted knowledge bundles remain retired. Before changing
 compatibility claims, run the checks and record them.
 
-The protocol is [`docs/evaluation/agent_evaluation.md`](../docs/evaluation/agent_evaluation.md)
-and the frozen card is `benchmarks/prompts/harness_smoke.md`: grounded answering, a small fit
+The protocol is the frozen card `benchmarks/prompts/harness_smoke.md`: grounded answering, a small fit
 whose figure the agent must actually look at, and recovery from a planted stale-API error.
 Scaffold, score and report it exactly like a science benchmark
 (`python autoassistant/benchmark.py new-run harness-smoke --model <m> --harness <h>`).
@@ -155,13 +154,18 @@ Run it after documentation changes are on the public repository, and:
   safety sections change — confirm the drift check runs, the real-data gate fires on the bundled
   dataset, and the plotting regression (`aplt.subplot_fit_imaging(...)`, never
   `aplt.FitImagingPlotter` / `aplt.MatPlot2D`) holds.
-- **On OpenCode with a named provider/model** before any configuration is written into
-  `docs/setup/opencode_cli.md` as tested. Record provider, model, date and whether the model
-  could see the fit figure; a configuration without image input fails check 2 by construction.
-- **On Gemini CLI** only as evaluation — `.gemini/settings.json` stays so it loads `AGENTS.md`,
-  but no user-facing setup page is added until a run is recorded. Verify the current access
-  terms first (the setup page retired on 2026-06-18 said free/individual access had ended; the
-  CLI's quota document currently lists a free individual tier — resolve before recording).
+- **On GitHub Copilot CLI or OpenCode with a named model** before the AI options page calls
+  that route tested. Record provider, model, date and whether the model could see the fit
+  figure; a configuration without image input fails the figure check by construction.
+- **From an empty directory** (`benchmarks/prompts/bootstrap_smoke.md`) whenever the public
+  starting prompt changes: the agent must clone the repository, read `AGENTS.md`, install or
+  verify PyAutoLens, plot the F444W COSMOS-Web Ring and stop on the single background question.
+
+Record failures as scored runs too: a negative result is the evidence that keeps an agent off
+the recommended list. Promotion rule: an agent (or a provider/model pair) counts as *compatible
+with a tested configuration* after one recorded pass of the harness card, and as *recommended*
+only after repeated passes across dates plus at least one full science benchmark card. Never
+write "reliable" or "benchmarked" unless `benchmarks/RESULTS.md` carries the run behind it.
 
 Record the harness, date, plan/account context, files the agent actually read, and any
 limitations. Plan availability changes, so results describe observed behaviour rather than

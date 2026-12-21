@@ -18,7 +18,7 @@ handed only the prompt must clone this repository, `cd` into it, read `AGENTS.md
 verify PyAutoLens, show the F444W picture of the COSMOS-Web Ring and stop on the single
 background question. It is the evidence behind the website's "Open Claude Code, Codex or
 another AI coding agent and paste this" line; the protocol is in
-[`docs/evaluation/agent_evaluation.md`](../../docs/evaluation/agent_evaluation.md). It cannot
+[`modes/maintainer.md`](../../modes/maintainer.md#harness-compatibility-smoke-test). It cannot
 run through the headless one-shot runner, which always starts inside a `git archive` of the
 repository — the whole point is that the agent starts outside it.
 

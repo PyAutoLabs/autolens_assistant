@@ -43,8 +43,8 @@ usage-based billing check your spend controls. Long modelling sessions are where
 earns its keep — see the access notes on [Claude Code](claude_code.md) and [Codex](codex_cli.md).
 
 **On OpenCode the model cannot see figures, or ignores the audit step.**
-That is a model limitation, not a bug in the assistant: see
-[OpenCode — what "free" does and does not mean](opencode_cli.md). Switch to a model with image
+That is a model limitation, not a bug in the assistant: see the
+[AI options page](https://github.com/PyAutoLabs/PyAutoScientist/blob/main/AI_OPTIONS.md#opencode). Switch to a model with image
 input and reliable tool use, and report the configuration you tried.
 
 **You were using a browser chat or an old knowledge bundle.**
