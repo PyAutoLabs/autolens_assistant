@@ -138,8 +138,9 @@ execution smoke test. Agent choices and chat setup live on the shared
 The former custom GPT and pasted knowledge bundles remain retired. Before changing
 compatibility claims, run the checks and record them.
 
-The protocol is the frozen card `benchmarks/prompts/harness_smoke.md`: grounded answering, a small fit
-whose figure the agent must actually look at, and recovery from a planted stale-API error.
+The protocol is the frozen card `benchmarks/prompts/harness_smoke.md`: grounded answering,
+a small fit whose figure the agent must actually look at, and recovery from a planted
+stale-API error.
 Scaffold, score and report it exactly like a science benchmark
 (`python autoassistant/benchmark.py new-run harness-smoke --model <m> --harness <h>`).
 Before spending an operator's half hour on it, run the cheap headless check —
