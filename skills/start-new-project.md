@@ -75,7 +75,8 @@ Store as `PROJECT_DESCRIPTION`.
 > **Datasets to include?** In a project they live under `dataset/<sample>/<dataset_name>/`
 > (`<sample>` a grouping dir, e.g. `imaging/`); each needs at least `data.fits`,
 > `noise_map.fits`, `info.json` (see `wiki/core/operations/dataset.md`). Point me at paths to
-> copy, or skip and add later.
+> copy, or skip and add later. If your data still has to be reduced from raw exposures, do that first
+> with the [PyAutoReduce Assistant](https://github.com/PyAutoLabs/autoreduce_assistant).
 
 > **The folder is `dataset/` — never `data/`. Be pedantic about this.** It is
 > `dataset/` everywhere in the PyAuto workspace convention: this assistant clone, every

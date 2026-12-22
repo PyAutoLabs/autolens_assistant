@@ -11,6 +11,11 @@ circular mask around the lens, sets up adaptive over-sampling so light profiles 
 evaluated accurately where they matter, and (optionally) scales the noise to mask out
 contaminating galaxies. The output is a ready-to-fit `al.Imaging` object.
 
+If the user only has raw telescope exposures, or an archive target with no image yet, the data must be
+reduced first. That is a separate job, done with the
+[PyAutoReduce Assistant](https://github.com/PyAutoLabs/autoreduce_assistant): send them there, and come
+back here with the image, noise map and PSF it writes.
+
 For real observational data, treat preprocessing as part of model setup, not an
 optional cleanup step. **The first action is always to plot the dataset and look at it**:
 call `aplt.subplot_imaging_dataset(dataset=dataset, output_path=..., output_filename="dataset",
