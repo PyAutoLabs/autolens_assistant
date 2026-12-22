@@ -1,12 +1,12 @@
 {
   "_comment": "API baseline for autolens_assistant - see autoassistant/audit_skill_apis.py and skills/al_audit_skill_apis.md. Regenerate with --write-baseline.",
-  "generated": "2026-12-20",
+  "generated": "2026-12-22",
   "versions": {
-    "autonerves": "2026.12.20.1",
-    "autoarray": "2026.12.20.1",
-    "autofit": "2026.12.20.1",
-    "autogalaxy": "2026.12.20.1",
-    "autolens": "2026.12.20.1"
+    "autonerves": "2026.12.22.1",
+    "autoarray": "2026.12.22.1",
+    "autofit": "2026.12.22.1",
+    "autogalaxy": "2026.12.22.1",
+    "autolens": "2026.12.22.1"
   },
   "api_surface": {
     "autonerves": {
@@ -22,8 +22,8 @@
       "n_symbols": 179
     },
     "autogalaxy": {
-      "hash": "cd9e5e5b80a0328b4052030a4813c595eeeb7cb664e129f756d6431392118cc9",
-      "n_symbols": 150
+      "hash": "d4a70b2046294a073f365dec9ba3ac69978a1a738f8fda255ce18884f626de7c",
+      "n_symbols": 151
     },
     "autolens": {
       "hash": "24b7981e62237feda1223c8b51263d53b37407f3688cbfa6b8af4a532f1b2967",
