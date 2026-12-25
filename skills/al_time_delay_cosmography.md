@@ -36,7 +36,8 @@ This is what H0LiCOW, TDCOSMO, and STRIDES measure. The workspace path is
 > and a power-law mass model; cosmology is folded in as a fitted parameter
 > on the cosmology object passed to the `Tracer`. See
 > `PyAutoLens:autolens/point/dataset.py` for the dataset shape and
-> `PyAutoGalaxy:autogalaxy/cosmology/*` for the cosmology parameterisation.
+> `PyAutoGalaxy:autogalaxy/cosmology/*` for the cosmology parameterisation. How to
+> make a cosmology free: `autolens_workspace:scripts/guides/modeling/cosmology.py`.
 
 ## Branch — joint with kinematic constraint (mass-sheet breaker)
 

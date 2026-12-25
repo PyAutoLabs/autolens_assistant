@@ -10,7 +10,7 @@ sources:
       - autogalaxy/cosmology/
       - README.md
     pinned_commit: main
-last_updated: 2026-07-09
+last_updated: 2026-12-25
 ---
 
 # PyAutoGalaxy — light and mass profiles
@@ -85,7 +85,7 @@ Source: `PyAutoGalaxy:autogalaxy/galaxy/galaxy.py`.
 
 ## Cosmology
 
-`autogalaxy/cosmology/` exposes an astropy-backed cosmology API for redshift →
+`autogalaxy/cosmology/` exposes PyAutoGalaxy's own cosmology API (NumPy and JAX) for redshift →
 angular diameter distance, mass-to-light unit conversions, etc. See
 [`concepts/cosmology_and_units`](../concepts/cosmology_and_units.md).
 
