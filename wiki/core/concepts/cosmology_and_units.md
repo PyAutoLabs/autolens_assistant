@@ -5,7 +5,7 @@ sources:
     paths:
       - autogalaxy/cosmology/
     pinned_commit: main
-last_updated: 2026-07-09
+last_updated: 2026-12-25
 ---
 
 # Cosmology and units
@@ -20,15 +20,21 @@ Source: `PyAutoGalaxy:autogalaxy/cosmology/`.
 ## Default cosmology
 
 Each `Tracer` (or analysis object) carries a cosmology. The default is
-Planck 2018 via astropy:
+Planck 2018, implemented in PyAutoGalaxy itself so that its parameters can be free in a
+model:
 
 ```python
 import autolens as al
 print(al.cosmo.Planck18().H0)
 ```
 
-You can override by passing `cosmology=` explicitly to `Tracer` (and to analyses
-that need redshift-distance ratios for multi-plane fits).
+You can override by passing `cosmology=` explicitly to `Tracer` or to an analysis.
+
+**Do not give a mass profile a cosmology.** Profiles with physical parameters (a halo with
+`mass_at_200`, a dPIE with `sigma`) use that of the `Tracer` or analysis they are in. The `H0`
+and `Om0` arguments of the dPIE profiles are deprecated. Releases up to 2026.12.25.1 differ:
+the default is Planck 2015, `al.cosmo.Planck18` does not exist, and halos always use Planck
+2015 whatever the `Tracer` has.
 
 ## Angular vs. physical
 
@@ -105,6 +111,24 @@ tracer = al.Tracer(galaxies=galaxies, cosmology=cosmo)
 
 The `cosmology` argument is also accepted by `AnalysisImaging` if you need a non-
 default cosmology during the fit.
+
+`FlatLambdaCDM` includes neutrinos of total mass 0.06 eV by default. To reproduce a code
+which has none (e.g. Lenstool), add `m_nu=0.0`.
+
+## Free cosmology
+
+To fit cosmological parameters, make the cosmology a model component and put it next to the
+galaxies. The ray-tracing and the mass profiles both follow it:
+
+```python
+import autofit as af
+cosmology = af.Model(al.cosmo.FlatLambdaCDM)
+cosmology.Om0 = af.UniformPrior(lower_limit=0.1, upper_limit=0.6)
+model = af.Collection(galaxies=galaxies, cosmology=cosmology)
+```
+
+A lens with one source plane barely constrains `Om0`. It needs several source redshifts, or
+time delays for `H0`. Worked example: `autolens_workspace:scripts/guides/modeling/cosmology.py`.
 
 Source: `PyAutoGalaxy:autogalaxy/cosmology/`.
 
