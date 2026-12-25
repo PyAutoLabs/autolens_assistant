@@ -69,18 +69,22 @@ jobs:
           python -m pip install --upgrade pip
           VER="${{ inputs.stack_version }}"
           if [ -n "$VER" ]; then
-            echo "Installing autolens==$VER (pulls the pinned autonerves/autoarray/autofit/autogalaxy)."
+            echo "Installing the released stack at $VER, every PyAuto package pinned."
             # PyPI's CDN can serve this runner a stale index minutes after the upload
             # (2026.11.22.1: PyAutoHands' wait_for_released_stack saw the release, this
             # runner did not). Retry the exact pin, bypassing pip's cache; never fall
             # back to an older or unpinned install (autolens_assistant#193).
+            # Pin every PyAuto package, not only the top one: its dependencies are floors,
+            # so a stale page for one of them installs last release's copy and reports
+            # false API drift (autogalaxy_assistant#53). A release ships them all at $VER.
+            STACK=("autonerves==$VER" "autoarray==$VER" "autofit==$VER" "autogalaxy==$VER" "autolens==$VER")
             for attempt in $(seq 1 10); do
-              pip install --no-cache-dir "autolens==$VER" && break
+              pip install --no-cache-dir "${STACK[@]}" && break
               if [ "$attempt" -eq 10 ]; then
-                echo "::error::autolens==$VER not installable from PyPI after 10 attempts"
+                echo "::error::${STACK[*]} not installable from PyPI after 10 attempts"
                 exit 1
               fi
-              echo "autolens==$VER not installable yet (attempt $attempt/10); retrying in 30 s"
+              echo "${STACK[*]} not installable yet (attempt $attempt/10); retrying in 30 s"
               sleep 30
             done
           else
