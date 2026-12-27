@@ -8,7 +8,7 @@ and **PyAutoLens** makes it simple to model strong gravitational lenses.
 
 This repository is the **PyAutoLens Assistant**: an AI assistant which **lets you use natural language** to do gravitational lensing science. 
 
-Still want to see the Python code? Try the [Google Colab notebook](https://colab.research.google.com/github/PyAutoLabs/autolens_assistant/blob/main/docs/colab/cosmos_web_ring_colab.ipynb),
+Still want to see the Python code? Try the [Google Colab notebook](https://colab.research.google.com/github/PyAutoLabs/autolens_assistant/blob/2026.12.25.1/docs/colab/cosmos_web_ring_colab.ipynb),
 which walks through the same COSMOS-Web Ring analysis with Colab's Gemini AI on hand to answer your questions.
 
 ## Getting Started
