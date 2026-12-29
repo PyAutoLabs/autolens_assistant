@@ -18,7 +18,7 @@ sources:
       - autogalaxy/galaxy/mass_field.py
     pinned_commit: dfb04cc6cc51fecbe5cdeadd584a9de0d1b561de
 last_updated: 2026-12-29
-content_sha256: 9fa053f1139b669dfbe5beee465f6f194765c05022cc8304bf01442f416a46b7
+content_sha256: 7db7fe6298c8de584f1f3d9bccda8f868e1462c7014726ac634ef1c06642e2fe
 ---
 
 # Mass profiles
@@ -123,7 +123,7 @@ Source: `PyAutoGalaxy:autogalaxy/profiles/mass/point/`.
 | First-fit galaxy-scale lens | `Isothermal` + `ExternalShear` |
 | Total-mass-slope measurement | `PowerLaw` + `ExternalShear` |
 | Disentangle stellar vs dark | `Sersic` (stellar) + `NFW` (dark) + `ExternalShear` |
-| Substructure / subhalo detection | `Isothermal` + `ExternalShear` + subhalo as a free `NFWTruncated` |
+| Substructure / subhalo detection | `Isothermal` + `ExternalShear` + subhalo as a free `NFWM200Sph` or `NFWTruncatedM200Sph` |
 | Multi-galaxy lens (2+ co-dominant, no host halo) | one free `Isothermal` per deflector + shear (untruncated) |
 | Group lens | members ± optional group halo; scaling tier (`dPIEMass` truncated in the Lenstool-style workflow) |
 | Cluster lens | host halo(s) + `dPIEMass` members on scaling relations; point-source fit |
