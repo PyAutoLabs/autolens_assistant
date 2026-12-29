@@ -4,7 +4,6 @@ sources:
   - project: PyAutoGalaxy
     paths:
       - autogalaxy/profiles/mass/total/
-      - autogalaxy/profiles/mass/dark/
       - autogalaxy/profiles/mass/stellar/
       - autogalaxy/profiles/mass/sheets/
       - autogalaxy/profiles/mass/point/
@@ -12,10 +11,14 @@ sources:
     pinned_commit: 2547ca175a82f365a64af261923e0ac7232655ac
   - project: PyAutoGalaxy
     paths:
+      - autogalaxy/profiles/mass/dark/
+    pinned_commit: 8f7b57e3d9159309da0e39d2c4abcd1ddc175760
+  - project: PyAutoGalaxy
+    paths:
       - autogalaxy/galaxy/mass_field.py
     pinned_commit: dfb04cc6cc51fecbe5cdeadd584a9de0d1b561de
-last_updated: 2026-09-19
-content_sha256: 4505a762650d2c524ea68b94497e07ee2ef3e39ae4451027d1f9be7f178ab13e
+last_updated: 2026-12-29
+content_sha256: 7db7fe6298c8de584f1f3d9bccda8f868e1462c7014726ac634ef1c06642e2fe
 ---
 
 # Mass profiles
@@ -66,13 +69,16 @@ NFW and variants. Used in decomposed light + dark fits.
 
 - **`al.mp.NFW`** — standard NFW with elliptical symmetry; parameters `kappa_s`,
   `scale_radius`.
-- **`al.mp.NFWMCRLudlow`** / **`al.mp.NFWMCRLudlowSph`** — NFW with a Ludlow
-  mass-concentration relation baked in.
-- **`al.mp.NFWMCRDuffySph`** — spherical NFW with the Duffy relation.
-- **`al.mp.NFWVirialMassConcSph`** — spherical NFW parameterised by virial mass.
-- **`al.mp.NFWTruncatedSph`** — spherical truncated NFW.
-- **`al.mp.gNFW`** / **`al.mp.gNFWSph`** — generalised NFW with a free inner slope.
-- **`al.mp.gNFWMCRLudlow`** — gNFW with a Ludlow mass-concentration relation.
+- **`al.mp.NFWM200`** / **`al.mp.NFWM200Sph`** — NFW set by its mass `mass_at_200` and
+  its concentration `c200`, a number or a mass-concentration relation
+  (`al.mp.Ludlow16()`, the default, or `al.mp.Duffy08()`).
+- **`al.mp.NFWTruncatedSph`** / **`al.mp.NFWTruncatedM200Sph`** — spherical truncated NFW.
+- **`al.mp.gNFW`** / **`al.mp.gNFWSph`** — generalised NFW with a free inner slope;
+  **`al.mp.gNFWM200`** / **`al.mp.gNFWM200Sph`** set it by mass and concentration.
+
+Older scripts use a separate class for each combination of halo shape and relation. They
+still work; the [catalogue](../api/mass_profile_catalog.md#old-names-kept-for-existing-scripts)
+names the `M200` class which gives the same halo.
 
 Source: `PyAutoGalaxy:autogalaxy/profiles/mass/dark/`.
 
@@ -117,7 +123,7 @@ Source: `PyAutoGalaxy:autogalaxy/profiles/mass/point/`.
 | First-fit galaxy-scale lens | `Isothermal` + `ExternalShear` |
 | Total-mass-slope measurement | `PowerLaw` + `ExternalShear` |
 | Disentangle stellar vs dark | `Sersic` (stellar) + `NFW` (dark) + `ExternalShear` |
-| Substructure / subhalo detection | `Isothermal` + `ExternalShear` + subhalo as a free `NFWTruncated` |
+| Substructure / subhalo detection | `Isothermal` + `ExternalShear` + subhalo as a free `NFWM200Sph` or `NFWTruncatedM200Sph` |
 | Multi-galaxy lens (2+ co-dominant, no host halo) | one free `Isothermal` per deflector + shear (untruncated) |
 | Group lens | members ± optional group halo; scaling tier (`dPIEMass` truncated in the Lenstool-style workflow) |
 | Cluster lens | host halo(s) + `dPIEMass` members on scaling relations; point-source fit |
