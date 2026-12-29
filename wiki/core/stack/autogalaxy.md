@@ -10,7 +10,7 @@ sources:
       - autogalaxy/cosmology/
       - README.md
     pinned_commit: main
-last_updated: 2026-12-25
+last_updated: 2026-12-29
 ---
 
 # PyAutoGalaxy — light and mass profiles
@@ -57,7 +57,8 @@ See [`concepts/light_profiles`](../concepts/light_profiles.md) and the catalogue
 Live under `autogalaxy/profiles/mass/`. Sub-families:
 
 - `total/` — Isothermal, PowerLaw, point mass. Total (luminous + dark) mass models.
-- `dark/` — NFW + variants (gNFW, MCR, truncated, virial mass parameterisations).
+- `dark/` — NFW + variants (gNFW, cored, truncated), each also set by its mass and
+  concentration (the `M200` classes, such as `al.mp.NFWM200`).
   Used to represent dark-matter halos.
 - `stellar/` — stellar-mass profiles for decomposed light + dark fits.
 - `sheets/` — external shear, mass sheets, point masses for line-of-sight effects.
