@@ -185,9 +185,15 @@ Use Dynesty for problems where you specifically want its dynamic sampling featur
 search = af.DynestyStatic(
     path_prefix="...",
     name="...",
-    nlive=150,
+    nlive=150,  # not `n_live`, which Dynesty ignores; `DynestyDynamic` takes `nlive_init`
+    walks=5,
 )
 ```
+
+Pass `walks=5` (random-walk steps per new live point) in every lens fit, rather than rely on
+PyAutoFit's default: that is 5 up to release 2026.12.25.1 and can be 30 in later ones. `walks` is
+part of the identifier that names the output folder, so a changed default also starts a fit again
+in a new folder.
 
 Source: `PyAutoFit:autofit/non_linear/search/nest/dynesty/`.
 

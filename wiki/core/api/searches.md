@@ -81,9 +81,17 @@ Static = fixed live-point count throughout. Dynamic = focuses live points where
 they're most useful (tails for evidence, posterior bulk for parameters).
 
 ```python
-af.DynestyStatic(path_prefix=..., name=..., nlive=150)
-af.DynestyDynamic(path_prefix=..., name=..., nlive_init=100)
+af.DynestyStatic(path_prefix=..., name=..., nlive=150, walks=5)
+af.DynestyDynamic(path_prefix=..., name=..., nlive_init=100, walks=5)
 ```
+
+Neither class reads Nautilus's `n_live`: it is ignored, with only a warning in the log, and the
+default number of live points is used.
+
+Pass `walks=5` (random-walk steps per new live point) in every lens fit, rather than rely on
+PyAutoFit's default: that is 5 up to release 2026.12.25.1 and can be 30 in later ones. `walks` is
+part of the identifier that names the output folder, so a changed default also starts a fit again
+in a new folder.
 
 Source: `PyAutoFit:autofit/non_linear/search/nest/dynesty/`. Pinned: `dynesty==2.1.4`.
 
